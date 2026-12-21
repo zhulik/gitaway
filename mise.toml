@@ -1,0 +1,29 @@
+[tools]
+go = "1.27.5"
+node = "24.19.0"
+rust = "stable"
+"github:laravel/cli" = "v0.2.7"
+
+[tasks."db:up"]
+description = "Start PostgreSQL via Docker Compose and wait until healthy"
+run = "docker compose up -d --wait"
+
+[tasks."db:down"]
+description = "Stop Docker Compose services"
+run = "docker compose down"
+
+[tasks.migrate]
+description = "Run database migrations"
+run = "laravel migrate"
+
+[tasks.build]
+description = "Build frontend assets"
+run = "npm run build"
+
+[tasks.dev]
+description = "Run dev server, queue worker, and Vite"
+run = "npm run dev"
+
+[tasks.check]
+description = "Run Go vet, TypeScript check, and Vite Plus lint/format check"
+run = "go vet ./... && npm run types:check && npm run check"
