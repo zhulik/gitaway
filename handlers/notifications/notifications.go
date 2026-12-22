@@ -1,6 +1,10 @@
 package notifications
 
 import (
+	"slices"
+	"strings"
+	"time"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/broadcast"
 	"go.laravel.com/head"
@@ -15,6 +19,11 @@ import (
 	"app/models"
 )
 
+const (
+	defaultSort = "count"
+	defaultDir  = "desc"
+)
+
 type DismissedNotifications struct {
 	IDs []string `json:"ids"`
 }
@@ -25,16 +34,49 @@ func (f *DismissedNotifications) Rules() validation.Rules {
 	)
 }
 
+type InboxQuery struct {
+	Sort string `json:"sort"`
+	Dir  string `json:"dir"`
+}
+
+type repositorySummary struct {
+	Repository     string    `json:"repository"`
+	OwnerAvatarURL string    `json:"ownerAvatarUrl"`
+	Count          int       `json:"count"`
+	UpdatedAt      time.Time `json:"updatedAt"`
+}
+
 func Index(r *web.Request) *web.Response {
 	viewerID, err := actions.CachedViewerID(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	visible := model.Query[models.Notification]().
+	query, err := r.Query[InboxQuery]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	sort, dir := inboxSort(query)
+
+	visible, err := model.Query[models.Notification]().
 		Scope(models.Visible).
 		OrderByDesc("github_updated_at").
-		OrderByDesc("id")
+		OrderByDesc("id").
+		Get(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if visible == nil {
+		visible = []models.Notification{}
+	}
+
+	listed := visible
+	var repository *string
+	if selected := selectedRepository(r); selected != "" {
+		repository = &selected
+		listed = notificationsIn(visible, selected)
+	}
+
 	pending := model.Query[models.Notification]().
 		Scope(models.NotDismissed).
 		Scope(models.NotTriaged)
@@ -42,7 +84,11 @@ func Index(r *web.Request) *web.Response {
 	head.Merge(r, head.Head{Title: "Notifications"})
 
 	return inertia.Render("Notifications/Index", inertia.Props{
-		"notifications": inertia.Lazy(visible.Get).Live(events.NotificationsChanged{}),
+		"notifications": inertia.Live(listed, events.NotificationsChanged{}),
+		"repositories":  inertia.Live(summarizeRepositories(visible, sort, dir), events.NotificationsChanged{}),
+		"repository":    repository,
+		"sort":          sort,
+		"dir":           dir,
 		"pendingCount":  inertia.Lazy(pending.Count).Live(events.NotificationsChanged{}),
 		"viewerId":      viewerID,
 	})
@@ -60,4 +106,92 @@ func Destroy(r *web.Request) *web.Response {
 	}
 
 	return web.Back()
+}
+
+func inboxSort(query InboxQuery) (string, string) {
+	sort := query.Sort
+	switch sort {
+	case "name", "updated", "count":
+	default:
+		sort = defaultSort
+	}
+
+	dir := query.Dir
+	switch dir {
+	case "asc", "desc":
+	default:
+		dir = defaultDir
+	}
+
+	return sort, dir
+}
+
+func selectedRepository(r *web.Request) string {
+	owner := r.PathValue("owner")
+	repo := r.PathValue("repo")
+	if owner == "" || repo == "" {
+		return ""
+	}
+
+	return owner + "/" + repo
+}
+
+func notificationsIn(notifications []models.Notification, repository string) []models.Notification {
+	listed := make([]models.Notification, 0)
+	for _, notification := range notifications {
+		if notification.Repository == repository {
+			listed = append(listed, notification)
+		}
+	}
+
+	return listed
+}
+
+func summarizeRepositories(notifications []models.Notification, sort, dir string) []repositorySummary {
+	index := map[string]int{}
+	summaries := make([]repositorySummary, 0)
+
+	for _, notification := range notifications {
+		i, seen := index[notification.Repository]
+		if !seen {
+			index[notification.Repository] = len(summaries)
+			summaries = append(summaries, repositorySummary{
+				Repository:     notification.Repository,
+				OwnerAvatarURL: notification.OwnerAvatarURL,
+				Count:          1,
+				UpdatedAt:      notification.GitHubUpdatedAt,
+			})
+			continue
+		}
+
+		summaries[i].Count++
+		if notification.GitHubUpdatedAt.After(summaries[i].UpdatedAt) {
+			summaries[i].UpdatedAt = notification.GitHubUpdatedAt
+		}
+	}
+
+	slices.SortFunc(summaries, func(a, b repositorySummary) int {
+		cmp := compareRepositories(a, b, sort)
+		if dir == "desc" {
+			cmp = -cmp
+		}
+		if cmp != 0 {
+			return cmp
+		}
+
+		return strings.Compare(a.Repository, b.Repository)
+	})
+
+	return summaries
+}
+
+func compareRepositories(a, b repositorySummary, sort string) int {
+	switch sort {
+	case "name":
+		return strings.Compare(a.Repository, b.Repository)
+	case "updated":
+		return a.UpdatedAt.Compare(b.UpdatedAt)
+	default:
+		return a.Count - b.Count
+	}
 }

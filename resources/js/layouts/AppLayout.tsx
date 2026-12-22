@@ -7,7 +7,7 @@ const LINKS = [
     { href: '/settings', label: 'Settings' },
 ];
 
-export default function AppLayout({ children }: { children: ReactNode }) {
+export default function AppLayout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
     const { url, flash } = usePage();
     const [offline, setOffline] = useState(false);
     const path = url.split('?')[0];
@@ -26,18 +26,14 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 
     return (
         <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
-            <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+            <div className={`mx-auto px-4 py-8 sm:px-6 lg:px-8 ${wide ? 'max-w-5xl lg:max-w-7xl' : 'max-w-5xl'}`}>
                 <nav className="mb-6 flex items-center gap-6 text-sm">
                     <span className="text-lg font-semibold tracking-tight">Gitaway</span>
                     {LINKS.map((link) => (
                         <Link
                             key={link.href}
                             href={link.href}
-                            aria-current={
-                                path === link.href || (link.href !== '/' && path.startsWith(link.href))
-                                    ? 'page'
-                                    : undefined
-                            }
+                            aria-current={isCurrent(link.href, path) ? 'page' : undefined}
                             className="font-medium text-zinc-500 hover:text-zinc-900 aria-[current=page]:text-zinc-900 dark:text-zinc-400 dark:hover:text-white dark:aria-[current=page]:text-white"
                         >
                             {link.label}
@@ -58,4 +54,12 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             </div>
         </div>
     );
+}
+
+function isCurrent(href: string, path: string): boolean {
+    if (href === '/') {
+        return path === '/' || path.startsWith('/repositories/');
+    }
+
+    return path === href || path.startsWith(href);
 }

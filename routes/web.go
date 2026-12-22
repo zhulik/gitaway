@@ -16,6 +16,7 @@ import (
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", notifications.Index).Name("notifications.index")
+	route.Get("/repositories/{owner}/{repo}", notifications.Index).Name("notifications.repository")
 	route.Delete("/notifications", notifications.Destroy).Name("notifications.destroy")
 	route.Post("/notifications/sync", notificationsyncs.Store).Name("notifications.sync")
 	route.Get("/syncs", notificationsyncs.Index).Name("syncs.index")

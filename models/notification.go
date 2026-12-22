@@ -93,6 +93,10 @@ func Visible[T any](q *model.Builder[T]) *model.Builder[T] {
 	return q.Scope(NotDismissed[T]).Scope(Triaged[T])
 }
 
+func ForRepository[T any](repository string) func(*model.Builder[T]) *model.Builder[T] {
+	return whereEq[T]("repository", repository)
+}
+
 // AwaitingTriage matches rows that were never looked up or whose thread has
 // had activity since, because triaged_at holds the github_updated_at value the
 // row was triaged for.

@@ -2,6 +2,8 @@
 
 This is a full-stack Laravel for Go application with an Inertia + React + TypeScript + Tailwind frontend.
 
+Notifications views are identified by URL. `/` is the full inbox. A repository filter is `/repositories/{owner}/{repo}`. Sort uses `sort` (`name`, `updated`, `count`) and `dir` (`asc`, `desc`); the default `count` + `desc` is omitted from the query string.
+
 ## Project Layout
 
 - `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.

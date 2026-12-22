@@ -87,7 +87,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	return web.RedirectRoute("notifications.index")
+	return web.Back()
 }
 
 func summarizeSync(sync models.NotificationSync, now time.Time) syncSummary {
