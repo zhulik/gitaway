@@ -2,7 +2,7 @@
 
 A notification manager for GitHub: mark threads as done, ignore repositories and authors, and clear out merged pull requests.
 
-Gitaway has no login yet, so keep it on localhost. "Done" and "Ignore" change your real GitHub account.
+Gitaway is a personal, single-user instance. There is no login page. Keep it on localhost, or set optional HTTP Basic Auth before exposing it. "Done" and "Ignore" change your real GitHub account.
 
 ## Running Locally
 
@@ -29,6 +29,12 @@ mise run dev
 | vite | `npm run dev:vite` | Builds the frontend |
 
 Run the tests with `go test ./...`. They need the built assets, so run `npm run build` first.
+
+## Optional Basic Auth
+
+Set both `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` to require HTTP Basic Auth on the app and on Reverb. Leave both empty to keep the current open localhost behavior. If only one is set, every command refuses to start.
+
+Internet exposure needs HTTPS, and Reverb must be on the same hostname as the app so the browser can send the signed cookie issued after a successful Basic Auth check. App requests still need the Basic Auth header on every request.
 
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 

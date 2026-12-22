@@ -2,14 +2,14 @@
 
 Deliberate shortcuts taken to ship the Gitaway MVP quickly and cleanly.
 
-## 1. Static Classic PAT in `.env` & Unauthenticated Routes
+## 1. Static Classic PAT in `.env` & Single-User Access
 
 - `GITHUB_TOKEN` is read once from the environment in `services.New` and shared for all requests.
-- No route has an authentication or authorization guard (`auth.Authenticated` / login flow). That includes the routes that change the GitHub account: marking threads as done and ignoring repositories.
-- The `notifications` broadcast channel is public, so anyone who can reach Reverb learns when the inbox changes. Reverb is bound to `127.0.0.1` through `REVERB_SERVER_HOST`.
+- Optional HTTP Basic Auth (`BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD`) is the exposure guard for putting this instance on the internet. There is still no multi-user login, session authentication, or per-route policy. Routes that change the GitHub account stay reachable to anyone who has the Basic Auth credentials, or to anyone who can reach the app when Basic Auth is off.
+- The `notifications` broadcast channel is public. When Basic Auth is on, Reverb accepts a WebSocket only with the signed cookie or the same Basic Auth credentials, so the channel is gated at connect time. When Basic Auth is off, anyone who can reach Reverb learns when the inbox changes. Reverb is bound to `127.0.0.1` through `REVERB_SERVER_HOST`.
 - GitHub's REST `GET /notifications` endpoint only supports Personal Access Tokens (Classic) with the `notifications` scope (or OAuth tokens), not fine-grained PATs.
 
-**Next step:** Add user authentication, per-user encrypted token storage (or OAuth App flow), and policy checks on every route, and a private broadcast channel before exposing the app beyond localhost.
+**Next step:** Add multi-user login, per-user encrypted token storage (or OAuth App flow), and policy checks on every route, and a private broadcast channel. Basic Auth remains the optional internet exposure guard until that lands.
 
 ## 2. Background Sync Trade-offs
 

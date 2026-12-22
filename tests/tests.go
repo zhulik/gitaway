@@ -17,6 +17,8 @@ func New(t testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"BROADCAST_CONNECTION": "discard",
 			"CACHE_STORE":          "memory",
 			"FEATURE_STORE":        "memory",
+			"BASIC_AUTH_PASSWORD":  "",
+			"BASIC_AUTH_USERNAME":  "",
 			"GITHUB_TOKEN":         "",
 			"INERTIA_SSR":          "false",
 			"MAIL_MAILER":          "log",

@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"app/basicauth"
 	"app/commands"
 	"app/database/migrations"
 	"app/database/schema"
@@ -28,6 +29,19 @@ func Options() laravel.Options {
 			API:      routes.API,
 			Channels: routes.Channels,
 			Health:   "/up",
+		},
+		Register: func(app *laravel.Registrar) error {
+			if err := basicauth.Check(app.Env()); err != nil {
+				return err
+			}
+			if basicauth.Load(app.Env()).Enabled() {
+				app.Middleware(func(m *laravel.Middleware) {
+					m.Global.Append(basicauth.HTTP{})
+					m.Reverb.Append(basicauth.Reverb{})
+				})
+			}
+
+			return nil
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 			m.Web.Append(auth.Session[models.User]{})
