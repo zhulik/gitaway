@@ -25,7 +25,7 @@ func DismissNotifications(ctx context.Context, ids []string) error {
 // until GitHub confirms, so the sync keeps counting them and does not insert
 // them again.
 func Dismiss(ctx context.Context, query *model.Builder[models.Notification]) (int64, error) {
-	return query.WhereNull("dismissed_at").Update(ctx, db.Values{
+	return query.Scope(models.NotDismissed).Update(ctx, db.Values{
 		"dismissed_at":  date.Now(ctx),
 		"done_attempts": 0,
 	})

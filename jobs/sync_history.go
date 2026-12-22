@@ -42,7 +42,7 @@ func startSync(ctx context.Context, full bool) (*models.NotificationSync, error)
 
 func recentSyncFinished(ctx context.Context) (bool, error) {
 	last, err := model.Query[models.NotificationSync]().
-		WhereNotNull("finished_at").
+		Scope(models.Finished).
 		OrderByDesc("finished_at").
 		OrderByDesc("id").
 		First(ctx)
@@ -58,8 +58,8 @@ func recentSyncFinished(ctx context.Context) (bool, error) {
 
 func lastFullSync(ctx context.Context) (models.NotificationSync, error) {
 	return model.Query[models.NotificationSync]().
-		WhereEq("full", true).
-		WhereNotNull("finished_at").
+		Scope(models.Full).
+		Scope(models.Finished).
 		OrderByDesc("finished_at").
 		OrderByDesc("id").
 		First(ctx)

@@ -262,8 +262,8 @@ func (s *syncer) fetch(ctx context.Context, full bool) error {
 // need one, which only a sweep fills in because their threads did not change.
 func missesSubjectURLs(ctx context.Context) (bool, error) {
 	return model.Query[models.Notification]().
-		WhereNull("triaged_at").
-		WhereNull("subject_url").
+		Scope(models.NotTriaged).
+		Scope(models.MissingSubjectURL).
 		WhereIn("subject_type", []string{
 			models.SubjectPullRequest, models.SubjectIssue, models.SubjectCommit, models.SubjectRelease,
 		}).

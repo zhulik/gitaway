@@ -83,7 +83,7 @@ func cleanupFinishedPullRequests(ctx context.Context, gh *github.Client, setting
 	pullRequests, err := model.Query[models.Notification]().
 		Scope(models.Visible).
 		WhereEq("subject_type", models.SubjectPullRequest).
-		WhereNotNull("subject_url").
+		Scope(models.HasSubjectURL).
 		OrderByDesc("github_updated_at").
 		Get(ctx)
 	if err != nil {
@@ -134,7 +134,7 @@ func (s *syncer) dismiss(ctx context.Context, ids []string) error {
 
 	pending, err := model.Query[models.Notification]().
 		WhereIn("id", ids).
-		WhereNull("dismissed_at").
+		Scope(models.NotDismissed).
 		Pluck[string](ctx, "id")
 	if err != nil {
 		return err

@@ -36,8 +36,8 @@ func Index(r *web.Request) *web.Response {
 		OrderByDesc("github_updated_at").
 		OrderByDesc("id")
 	pending := model.Query[models.Notification]().
-		WhereNull("dismissed_at").
-		WhereNull("triaged_at")
+		Scope(models.NotDismissed).
+		Scope(models.NotTriaged)
 
 	head.Merge(r, head.Head{Title: "Notifications"})
 

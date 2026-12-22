@@ -48,3 +48,11 @@ type NotificationSync struct {
 func (d NotificationSyncDetails) Worked() bool {
 	return len(d.Imported)+len(d.Updated)+len(d.Removed)+len(d.Dismissed) > 0
 }
+
+func Finished[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereNotNull[T]("finished_at")(q)
+}
+
+func Full[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereEq[T]("full", true)(q)
+}

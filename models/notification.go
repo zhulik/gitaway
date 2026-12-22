@@ -65,18 +65,38 @@ func (n Notification) IsDirectRequest() bool {
 	}
 }
 
-func Visible(q *model.Builder[Notification]) *model.Builder[Notification] {
-	return q.WhereNull("dismissed_at").WhereNotNull("triaged_at")
+func Dismissed[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereNotNull[T]("dismissed_at")(q)
 }
 
-func Dismissed(q *model.Builder[Notification]) *model.Builder[Notification] {
-	return q.WhereNotNull("dismissed_at")
+func NotDismissed[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereNull[T]("dismissed_at")(q)
+}
+
+func Triaged[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereNotNull[T]("triaged_at")(q)
+}
+
+func NotTriaged[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereNull[T]("triaged_at")(q)
+}
+
+func HasSubjectURL[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereNotNull[T]("subject_url")(q)
+}
+
+func MissingSubjectURL[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereNull[T]("subject_url")(q)
+}
+
+func Visible[T any](q *model.Builder[T]) *model.Builder[T] {
+	return q.Scope(NotDismissed[T]).Scope(Triaged[T])
 }
 
 // AwaitingTriage matches rows that were never looked up or whose thread has
 // had activity since, because triaged_at holds the github_updated_at value the
 // row was triaged for.
-func AwaitingTriage(q *model.Builder[Notification]) *model.Builder[Notification] {
-	return q.WhereNull("dismissed_at").
+func AwaitingTriage[T any](q *model.Builder[T]) *model.Builder[T] {
+	return q.Scope(NotDismissed[T]).
 		WhereRaw("triaged_at is null or triaged_at <> github_updated_at")
 }
