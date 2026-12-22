@@ -139,9 +139,7 @@ func TestSyncNotifications(t *testing.T) {
 
 		// Error on page 2 during full sweep must not delete anything.
 		gh.failPage = 2
-		if err := (jobs.SyncNotifications{Refresh: true}).Handle(client.Context()); err == nil {
-			t.Fatal("expected error on page 2")
-		}
+		client.Attempt(jobs.SyncNotifications{Refresh: true}).AssertFailed()
 		n, err := model.Query[models.Notification]().Count(client.Context())
 		if err != nil || n != 60 {
 			t.Fatalf("expected 60 rows preserved on error, got %d (err=%v)", n, err)

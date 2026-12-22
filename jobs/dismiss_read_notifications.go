@@ -29,19 +29,8 @@ func (DismissReadNotifications) Handle(ctx context.Context) error {
 	}
 
 	gh := services.From(ctx).GitHub
-	threads, err := readThreads(ctx, gh)
-	if err != nil {
-		return err
-	}
 
-	ids := make([]string, len(threads))
-	for i, thread := range threads {
-		ids[i] = thread.ID
-	}
-
-	_, err = markReadThreadsDone(ctx, gh, ids)
-
-	return err
+	return cleanupReadNotifications(ctx, gh, jobCleanup{gh: gh})
 }
 
 func readThreads(ctx context.Context, gh *github.Client) ([]github.Notification, error) {

@@ -22,10 +22,7 @@ func syncNow(t *testing.T, client *laraveltest.Client, full bool) {
 	t.Helper()
 
 	client.Travel(11 * time.Second)
-	job := jobs.SyncNotifications{Refresh: full}
-	if err := job.Handle(client.Context()); err != nil {
-		t.Fatal(err)
-	}
+	client.Attempt(jobs.SyncNotifications{Refresh: full}).AssertSucceeded()
 }
 
 func assertVisible(t *testing.T, client *laraveltest.Client, want ...string) {

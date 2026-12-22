@@ -6,10 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"go.laravel.com/model"
 	"go.laravel.com/queue"
 
-	"app/actions"
 	"app/github"
 	"app/models"
 	"app/services"
@@ -40,40 +38,9 @@ func (DismissFinishedPullRequests) Handle(ctx context.Context) error {
 		return err
 	}
 
-	pullRequests, err := model.Query[models.Notification]().
-		Scope(models.Visible).
-		WhereEq("subject_type", models.SubjectPullRequest).
-		WhereNotNull("subject_url").
-		OrderByDesc("github_updated_at").
-		Get(ctx)
-	if err != nil {
-		return err
-	}
-
 	gh := services.From(ctx).GitHub
-	finished, err := finishedPullRequests(ctx, gh, settings, pullRequests)
-	if err != nil {
-		return err
-	}
-	if err := actions.DismissNotifications(ctx, finished); err != nil {
-		return err
-	}
-	if settings.DismissReadNotifications {
-		return nil
-	}
 
-	threads, err := readThreads(ctx, gh)
-	if err != nil {
-		return err
-	}
-	finished, err = finishedPullRequests(ctx, gh, settings, toNotificationModels(threads))
-	if err != nil {
-		return err
-	}
-
-	_, err = markReadThreadsDone(ctx, gh, finished)
-
-	return err
+	return cleanupFinishedPullRequests(ctx, gh, settings, jobCleanup{gh: gh})
 }
 
 // finishedPullRequests returns the IDs of the notifications whose pull request

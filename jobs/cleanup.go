@@ -7,8 +7,28 @@ import (
 	"go.laravel.com/queue"
 
 	"app/actions"
+	"app/github"
 	"app/models"
 )
+
+type cleanupSink interface {
+	dismiss(ctx context.Context, ids []string) error
+	markDone(ctx context.Context, ids []string) error
+}
+
+type jobCleanup struct {
+	gh *github.Client
+}
+
+func (jobCleanup) dismiss(ctx context.Context, ids []string) error {
+	return actions.DismissNotifications(ctx, ids)
+}
+
+func (c jobCleanup) markDone(ctx context.Context, ids []string) error {
+	_, err := markReadThreadsDone(ctx, c.gh, ids)
+
+	return err
+}
 
 // DispatchCleanup queues the jobs behind the cleanup settings that are on.
 func DispatchCleanup(ctx context.Context) error {
@@ -39,22 +59,27 @@ func (s *syncer) cleanup(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-
-	if settings.DismissMergedPullRequests || settings.DismissClosedPullRequests {
-		if err := s.dismissFinishedPullRequests(ctx, settings); err != nil {
-			return err
-		}
-	}
-	if settings.DismissReadNotifications {
-		if err := s.dismissReadNotifications(ctx); err != nil {
-			return err
-		}
+	if err := runCleanup(ctx, s.gh, settings, s); err != nil {
+		return err
 	}
 
 	return s.persistProgress(ctx)
 }
 
-func (s *syncer) dismissFinishedPullRequests(ctx context.Context, settings models.Settings) error {
+func runCleanup(ctx context.Context, gh *github.Client, settings models.Settings, sink cleanupSink) error {
+	if settings.DismissMergedPullRequests || settings.DismissClosedPullRequests {
+		if err := cleanupFinishedPullRequests(ctx, gh, settings, sink); err != nil {
+			return err
+		}
+	}
+	if settings.DismissReadNotifications {
+		return cleanupReadNotifications(ctx, gh, sink)
+	}
+
+	return nil
+}
+
+func cleanupFinishedPullRequests(ctx context.Context, gh *github.Client, settings models.Settings, sink cleanupSink) error {
 	pullRequests, err := model.Query[models.Notification]().
 		Scope(models.Visible).
 		WhereEq("subject_type", models.SubjectPullRequest).
@@ -65,31 +90,31 @@ func (s *syncer) dismissFinishedPullRequests(ctx context.Context, settings model
 		return err
 	}
 
-	finished, err := finishedPullRequests(ctx, s.gh, settings, pullRequests)
+	finished, err := finishedPullRequests(ctx, gh, settings, pullRequests)
 	if err != nil {
 		return err
 	}
-	if err := s.dismissIDs(ctx, finished); err != nil {
+	if err := sink.dismiss(ctx, finished); err != nil {
 		return err
 	}
 	if settings.DismissReadNotifications {
 		return nil
 	}
 
-	threads, err := readThreads(ctx, s.gh)
+	threads, err := readThreads(ctx, gh)
 	if err != nil {
 		return err
 	}
-	finished, err = finishedPullRequests(ctx, s.gh, settings, toNotificationModels(threads))
+	finished, err = finishedPullRequests(ctx, gh, settings, toNotificationModels(threads))
 	if err != nil {
 		return err
 	}
 
-	return s.markReadDone(ctx, finished)
+	return sink.markDone(ctx, finished)
 }
 
-func (s *syncer) dismissReadNotifications(ctx context.Context) error {
-	threads, err := readThreads(ctx, s.gh)
+func cleanupReadNotifications(ctx context.Context, gh *github.Client, sink cleanupSink) error {
+	threads, err := readThreads(ctx, gh)
 	if err != nil {
 		return err
 	}
@@ -99,10 +124,10 @@ func (s *syncer) dismissReadNotifications(ctx context.Context) error {
 		ids[i] = thread.ID
 	}
 
-	return s.markReadDone(ctx, ids)
+	return sink.markDone(ctx, ids)
 }
 
-func (s *syncer) dismissIDs(ctx context.Context, ids []string) error {
+func (s *syncer) dismiss(ctx context.Context, ids []string) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -130,7 +155,7 @@ func (s *syncer) dismissIDs(ctx context.Context, ids []string) error {
 	return nil
 }
 
-func (s *syncer) markReadDone(ctx context.Context, ids []string) error {
+func (s *syncer) markDone(ctx context.Context, ids []string) error {
 	marked, err := markReadThreadsDone(ctx, s.gh, ids)
 	s.details.MarkedDone = append(s.details.MarkedDone, marked...)
 	if len(marked) > 0 {

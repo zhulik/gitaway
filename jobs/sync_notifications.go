@@ -2,11 +2,8 @@ package jobs
 
 import (
 	"context"
-	"errors"
 	"log/slog"
-	"strings"
 	"time"
-	"unicode/utf8"
 
 	"go.laravel.com/cache"
 	"go.laravel.com/date"
@@ -26,17 +23,7 @@ const (
 	notificationsSyncLock = "notifications:sync"
 	syncLockLease         = 2 * time.Minute
 	syncLockWait          = 50 * time.Second
-	syncSkipWithin        = 10 * time.Second
-	fullSyncEvery         = 30 * time.Minute
-	syncErrorLimit        = 200
 )
-
-// syncedColumns are the ones GitHub's list owns. Triage and dismissals own the
-// others, so an upsert must not reset them.
-var syncedColumns = []string{
-	"reason", "unread", "subject_title", "subject_type", "subject_url", "html_url",
-	"repository", "repository_url", "owner_avatar_url", "private", "github_updated_at",
-}
 
 type SyncNotifications struct {
 	Refresh bool
@@ -154,114 +141,6 @@ func (j SyncNotifications) shouldSweep(ctx context.Context) (full, scheduledFull
 	}
 
 	return false, false, nil
-}
-
-func startSync(ctx context.Context, full bool) (*models.NotificationSync, error) {
-	record := models.NotificationSync{
-		Full:      full,
-		Status:    models.SyncRunning,
-		StartedAt: date.Now(ctx),
-		Details:   db.NewJSON(models.EmptySyncDetails()),
-	}
-	if err := model.Create(ctx, &record); err != nil {
-		return nil, err
-	}
-	if err := announceSyncs(ctx); err != nil {
-		return nil, err
-	}
-
-	return &record, nil
-}
-
-func recentSyncFinished(ctx context.Context) (bool, error) {
-	last, err := model.Query[models.NotificationSync]().
-		WhereNotNull("finished_at").
-		OrderByDesc("finished_at").
-		OrderByDesc("id").
-		First(ctx)
-	if db.IsNotFound(err) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-
-	return date.Now(ctx).Sub(*last.FinishedAt) < syncSkipWithin, nil
-}
-
-func lastFullSync(ctx context.Context) (models.NotificationSync, error) {
-	return model.Query[models.NotificationSync]().
-		WhereEq("full", true).
-		WhereNotNull("finished_at").
-		OrderByDesc("finished_at").
-		OrderByDesc("id").
-		First(ctx)
-}
-
-func saveSync(ctx context.Context, record *models.NotificationSync) error {
-	ctx = context.WithoutCancel(ctx)
-	if err := model.Save(ctx, record); err != nil {
-		return err
-	}
-
-	return announceSyncs(ctx)
-}
-
-func finishSync(ctx context.Context, record *models.NotificationSync, status, message string) error {
-	now := date.Now(ctx)
-	record.Status = status
-	record.FinishedAt = &now
-	if message == "" {
-		record.Error = nil
-	} else {
-		record.Error = &message
-	}
-
-	return saveSync(ctx, record)
-}
-
-func discardSync(ctx context.Context, record *models.NotificationSync) error {
-	ctx = context.WithoutCancel(ctx)
-	if err := model.Delete(ctx, record); err != nil {
-		return err
-	}
-
-	return announceSyncs(ctx)
-}
-
-func announceSyncs(ctx context.Context) error {
-	return event.Dispatch(ctx, events.NotificationSyncsChanged{})
-}
-
-func shortError(err error) string {
-	if err == nil {
-		return ""
-	}
-	if _, ok := errors.AsType[*cache.LockTimeoutError](err); ok {
-		return "timed out waiting for the sync lock"
-	}
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
-		return "sync timed out"
-	}
-
-	msg := strings.TrimSpace(err.Error())
-	if utf8.RuneCountInString(msg) <= syncErrorLimit {
-		return msg
-	}
-
-	return string([]rune(msg)[:syncErrorLimit])
-}
-
-// PruneNotificationSyncs deletes history older than 7 days.
-func PruneNotificationSyncs(ctx context.Context) error {
-	deleted, err := model.Query[models.NotificationSync]().
-		WhereLt("started_at", date.Now(ctx).Add(-7*24*time.Hour)).
-		Delete(ctx)
-	if err != nil || deleted == 0 {
-		return err
-	}
-
-	return announceSyncs(ctx)
 }
 
 type syncer struct {
@@ -594,30 +473,4 @@ func (s *syncer) markDismissedDone(ctx context.Context) error {
 	}
 
 	return s.persistProgress(ctx)
-}
-
-func toNotificationModels(items []github.Notification) []models.Notification {
-	out := make([]models.Notification, len(items))
-	for i, item := range items {
-		var subjectURL *string
-		if item.SubjectURL != "" {
-			subjectURL = &item.SubjectURL
-		}
-
-		out[i] = models.Notification{
-			ID:              item.ID,
-			Reason:          item.Reason,
-			Unread:          item.Unread,
-			SubjectTitle:    item.SubjectTitle,
-			SubjectType:     item.SubjectType,
-			SubjectURL:      subjectURL,
-			HTMLURL:         item.HTMLURL,
-			Repository:      item.Repository,
-			RepositoryURL:   item.RepositoryURL,
-			OwnerAvatarURL:  item.OwnerAvatarURL,
-			Private:         item.Private,
-			GitHubUpdatedAt: item.UpdatedAt,
-		}
-	}
-	return out
 }

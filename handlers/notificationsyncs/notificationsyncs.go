@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
+	"go.laravel.com/queue"
 	"go.laravel.com/web"
 
 	"app/events"
@@ -82,7 +83,7 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	if err := (jobs.SyncNotifications{Refresh: true}).Handle(r); err != nil {
+	if err := queue.DispatchSync(r, jobs.SyncNotifications{Refresh: true}); err != nil {
 		return web.Fail(err)
 	}
 
