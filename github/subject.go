@@ -1,0 +1,75 @@
+package github
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+)
+
+// ErrSubjectUnavailable means the subject was deleted or the token may not
+// read it, such as a private repository without the repo scope.
+var ErrSubjectUnavailable = errors.New("github: subject is unavailable")
+
+// Subject is what a thread's pull request, issue, commit or release tells us
+// beyond the notification itself. Author is nil when GitHub knows no account.
+type Subject struct {
+	Author *User
+	State  string
+	Merged bool
+}
+
+type subjectUser struct {
+	ID        int64  `json:"id"`
+	Login     string `json:"login"`
+	AvatarURL string `json:"avatar_url"`
+}
+
+type subjectPayload struct {
+	User     *subjectUser `json:"user"`
+	Author   *subjectUser `json:"author"`
+	State    string       `json:"state"`
+	Merged   bool         `json:"merged"`
+	MergedAt *time.Time   `json:"merged_at"`
+}
+
+// Subject requests only the path of subjectURL through the configured client,
+// so the token is never sent to a host named by a notification.
+func (c *Client) Subject(ctx context.Context, subjectURL string) (Subject, error) {
+	if err := c.ready(); err != nil {
+		return Subject{}, err
+	}
+
+	parsed, err := url.Parse(subjectURL)
+	if err != nil || strings.Trim(parsed.Path, "/") == "" {
+		return Subject{}, fmt.Errorf("%w: %q is not a subject URL", ErrSubjectUnavailable, subjectURL)
+	}
+
+	req, err := c.api.NewRequest(ctx, http.MethodGet, strings.TrimLeft(parsed.EscapedPath(), "/"), nil)
+	if err != nil {
+		return Subject{}, fmt.Errorf("github: fetch subject %s: %w", parsed.Path, err)
+	}
+
+	var payload subjectPayload
+	if _, err := c.api.Do(req, &payload); err != nil {
+		if isPermanent(err) {
+			return Subject{}, fmt.Errorf("%w: %s", ErrSubjectUnavailable, parsed.Path)
+		}
+
+		return Subject{}, fmt.Errorf("github: fetch subject %s: %w", parsed.Path, err)
+	}
+
+	subject := Subject{
+		State:  payload.State,
+		Merged: payload.Merged || payload.MergedAt != nil,
+	}
+	if author := cmp.Or(payload.User, payload.Author); author != nil && author.ID != 0 {
+		subject.Author = &User{ID: author.ID, Login: author.Login, AvatarURL: author.AvatarURL}
+	}
+
+	return subject, nil
+}

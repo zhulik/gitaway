@@ -1,14 +1,7 @@
 package routes
 
-import (
-	"go.laravel.com/routing"
-	"go.laravel.com/web"
+import "go.laravel.com/routing"
 
-	"app/models"
-)
-
-func Channels(channel *routing.Channels) {
-	channel.Private("example-channel", func(_ *web.Request, _ *models.User) (bool, error) {
-		return true, nil
-	})
-}
+// Channels registers private and presence channels. Notifications use a public
+// channel, which needs no authorization.
+func Channels(channel *routing.Channels) {}

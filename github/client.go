@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	gh "github.com/google/go-github/v93/github"
@@ -18,6 +19,7 @@ type Notification struct {
 	UpdatedAt      time.Time `json:"updatedAt"`
 	SubjectTitle   string    `json:"subjectTitle"`
 	SubjectType    string    `json:"subjectType"`
+	SubjectURL     string    `json:"subjectUrl"`
 	HTMLURL        string    `json:"htmlUrl"`
 	Repository     string    `json:"repository"`
 	RepositoryURL  string    `json:"repositoryUrl"`
@@ -25,11 +27,21 @@ type Notification struct {
 	Private        bool      `json:"private"`
 }
 
+type User struct {
+	ID        int64  `json:"id"`
+	Login     string `json:"login"`
+	AvatarURL string `json:"avatarUrl"`
+}
+
 type Client struct {
-	token   string
-	baseURL string
-	api     *gh.Client
-	err     error
+	token      string
+	baseURL    string
+	writePause time.Duration
+	api        *gh.Client
+	err        error
+
+	writes    sync.Mutex
+	nextWrite time.Time
 }
 
 type Option func(*Client)
@@ -40,8 +52,16 @@ func WithBaseURL(url string) Option {
 	}
 }
 
+// WithWritePause sets the gap left between mutating requests, because GitHub
+// asks clients to send about one of them per second.
+func WithWritePause(pause time.Duration) Option {
+	return func(c *Client) {
+		c.writePause = pause
+	}
+}
+
 func NewClient(token string, opts ...Option) *Client {
-	c := &Client{token: token}
+	c := &Client{token: token, writePause: time.Second}
 	for _, opt := range opts {
 		opt(c)
 	}
@@ -74,6 +94,19 @@ func (c *Client) ready() error {
 	return errors.New("github: GITHUB_TOKEN is not set in .env")
 }
 
+func (c *Client) Viewer(ctx context.Context) (User, error) {
+	if err := c.ready(); err != nil {
+		return User{}, err
+	}
+
+	user, _, err := c.api.Users.Get(ctx, "")
+	if err != nil {
+		return User{}, fmt.Errorf("github: fetch the authenticated user: %w", err)
+	}
+
+	return User{ID: user.GetID(), Login: user.GetLogin(), AvatarURL: user.GetAvatarURL()}, nil
+}
+
 func (c *Client) NotificationsPage(ctx context.Context, page int) ([]Notification, bool, error) {
 	if err := c.ready(); err != nil {
 		return nil, false, err
@@ -92,6 +125,33 @@ func (c *Client) NotificationsPage(ctx context.Context, page int) ([]Notificatio
 
 	hasNext := resp != nil && resp.NextPage != 0
 	return out, hasNext, nil
+}
+
+// InboxPage lists the threads that are not marked done, read ones included.
+func (c *Client) InboxPage(ctx context.Context, page int) ([]Notification, bool, error) {
+	if err := c.ready(); err != nil {
+		return nil, false, err
+	}
+
+	// go-github has no option for is_done yet...
+	path := fmt.Sprintf("notifications?all=true&is_done=false&per_page=50&page=%d", page)
+	req, err := c.api.NewRequest(ctx, http.MethodGet, path, nil)
+	if err != nil {
+		return nil, false, fmt.Errorf("github: fetch inbox page %d: %w", page, err)
+	}
+
+	var items []*gh.Notification
+	resp, err := c.api.Do(req, &items)
+	if err != nil {
+		return nil, false, fmt.Errorf("github: fetch inbox page %d: %w", page, err)
+	}
+
+	out := make([]Notification, len(items))
+	for i, item := range items {
+		out[i] = toNotification(item)
+	}
+
+	return out, resp.NextPage != 0, nil
 }
 
 func (c *Client) NotificationsHead(ctx context.Context) (int, bool, *Notification, error) {
@@ -130,6 +190,7 @@ func toNotification(item *gh.Notification) Notification {
 		UpdatedAt:      item.GetUpdatedAt().Time,
 		SubjectTitle:   item.GetSubject().GetTitle(),
 		SubjectType:    item.GetSubject().GetType(),
+		SubjectURL:     item.GetSubject().GetURL(),
 		HTMLURL:        subjectHTMLURL(repo.GetFullName(), repo.GetHTMLURL(), item.GetSubject().GetType(), item.GetSubject().URL),
 		Repository:     repo.GetFullName(),
 		RepositoryURL:  repo.GetHTMLURL(),

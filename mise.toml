@@ -21,7 +21,7 @@ description = "Build frontend assets"
 run = "npm run build"
 
 [tasks.dev]
-description = "Run dev server, queue worker, and Vite"
+description = "Run dev server, queue worker, scheduler, Reverb, and Vite"
 run = "npm run dev"
 
 [tasks.check]

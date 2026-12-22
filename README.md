@@ -1,3 +1,35 @@
+# Gitaway
+
+A notification manager for GitHub: mark threads as done, ignore repositories and authors, and clear out merged pull requests.
+
+Gitaway has no login yet, so keep it on localhost. "Done" and "Ignore" change your real GitHub account.
+
+## Running Locally
+
+You need Docker and [mise](https://mise.jdx.dev), plus a classic personal access token with the `notifications` scope. Without the `repo` scope, threads in private repositories are shown without an author, and merged pull requests there are never cleared.
+
+```sh
+mise install
+npm install
+cp .env.example .env   # then set GITHUB_TOKEN
+laravel key:generate
+mise run db:up
+mise run migrate
+mise run dev
+```
+
+`mise run dev` starts five processes, and stops them all if one fails:
+
+| Process | Command | Purpose |
+| --- | --- | --- |
+| server | `laravel serve` | Serves the app |
+| queue | `laravel queue:work --concurrency=4 --sleep=1` | Syncs from GitHub and marks dismissed notifications as done there |
+| schedule | `laravel schedule:work` | Starts a sync and a flush every minute |
+| reverb | `laravel reverb:start` | Pushes live updates to the browser |
+| vite | `npm run dev:vite` | Builds the frontend |
+
+Run the tests with `go test ./...`. They need the built assets, so run `npm run build` first.
+
 <p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
 
 ## About Laravel

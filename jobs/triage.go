@@ -1,0 +1,213 @@
+package jobs
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"sync/atomic"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/task"
+
+	"app/actions"
+	"app/github"
+	"app/models"
+)
+
+const (
+	triageLookupsPerRun = 200
+	concurrentLookups   = 4
+)
+
+type lookup struct {
+	notification models.Notification
+	subject      github.Subject
+	done         bool
+}
+
+// triage looks up who opened each new or changed thread, then either makes the
+// row visible or dismisses it. Rows it cannot get to wait for the next run.
+func (s *syncer) triage(ctx context.Context) error {
+	pending, err := model.Query[models.Notification]().
+		Scope(models.AwaitingTriage).
+		OrderByDesc("github_updated_at").
+		OrderByDesc("id").
+		Get(ctx)
+	if err != nil || len(pending) == 0 {
+		return err
+	}
+
+	rules, err := loadTriageRules(ctx)
+	if err != nil {
+		return err
+	}
+
+	var ready []lookup
+	var unknown []models.Notification
+	for _, notification := range pending {
+		switch {
+		case !notification.HasAuthor():
+			ready = append(ready, lookup{notification: notification, done: true})
+		case len(unknown) < triageLookupsPerRun:
+			unknown = append(unknown, notification)
+		}
+	}
+
+	found, err := lookUpSubjects(ctx, s.gh, unknown)
+	if err != nil {
+		return err
+	}
+
+	// The user may have ignored an author during the lookups...
+	rules, err = loadTriageRules(ctx)
+	if err != nil {
+		return err
+	}
+
+	for _, l := range append(ready, found...) {
+		if !l.done {
+			continue
+		}
+		if err := s.settle(ctx, rules, l); err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+func (s *syncer) settle(ctx context.Context, rules triageRules, l lookup) error {
+	values := db.Values{
+		"triaged_at":        l.notification.GitHubUpdatedAt,
+		"subject_state":     subjectState(l.subject),
+		"author_id":         nil,
+		"author_login":      nil,
+		"author_avatar_url": nil,
+	}
+	if author := l.subject.Author; author != nil {
+		values["author_id"] = author.ID
+		values["author_login"] = author.Login
+		values["author_avatar_url"] = author.AvatarURL
+
+		if err := rules.refreshLogin(ctx, *author); err != nil {
+			return err
+		}
+	}
+
+	row := model.Query[models.Notification]().WhereEq("id", l.notification.ID)
+
+	// Dismiss first, so a filtered row is never visible in between...
+	if rules.dismisses(l.notification, l.subject) {
+		dismissed, err := actions.Dismiss(ctx, row)
+		if err != nil {
+			return err
+		}
+		s.dismissed = s.dismissed || dismissed > 0
+	}
+
+	if _, err := row.Update(ctx, values); err != nil {
+		return err
+	}
+	s.changed = true
+
+	return nil
+}
+
+type triageRules struct {
+	authors  map[int64]string
+	settings models.Settings
+}
+
+func loadTriageRules(ctx context.Context) (triageRules, error) {
+	rules := triageRules{authors: map[int64]string{}}
+
+	authors, err := model.Query[models.IgnoredAuthor]().Get(ctx)
+	if err != nil {
+		return rules, err
+	}
+	for _, author := range authors {
+		rules.authors[author.GitHubID] = author.Login
+	}
+
+	rules.settings, err = models.CurrentSettings(ctx)
+
+	return rules, err
+}
+
+func (r triageRules) dismisses(notification models.Notification, subject github.Subject) bool {
+	if subject.Author != nil {
+		if _, ignored := r.authors[subject.Author.ID]; ignored {
+			return true
+		}
+	}
+
+	return dismissesPullRequest(r.settings, notification, subject)
+}
+
+func (r triageRules) refreshLogin(ctx context.Context, author github.User) error {
+	login, ignored := r.authors[author.ID]
+	if !ignored || login == author.Login {
+		return nil
+	}
+	r.authors[author.ID] = author.Login
+
+	_, err := model.Query[models.IgnoredAuthor]().
+		WhereEq("github_id", author.ID).
+		Update(ctx, db.Values{"login": author.Login, "avatar_url": author.AvatarURL})
+
+	return err
+}
+
+func dismissesPullRequest(settings models.Settings, notification models.Notification, subject github.Subject) bool {
+	if notification.SubjectType != models.SubjectPullRequest || notification.IsDirectRequest() {
+		return false
+	}
+	if subject.Merged {
+		return settings.DismissMergedPullRequests
+	}
+
+	return settings.DismissClosedPullRequests && subject.State == models.StateClosed
+}
+
+func subjectState(subject github.Subject) *string {
+	state := subject.State
+	if subject.Merged {
+		state = models.StateMerged
+	}
+	if state == "" {
+		return nil
+	}
+
+	return &state
+}
+
+// lookUpSubjects fails open: a subject GitHub won't show us counts as looked
+// up, with no author. Lookups that failed for now come back not done.
+func lookUpSubjects(ctx context.Context, gh *github.Client, notifications []models.Notification) ([]lookup, error) {
+	var rateLimited atomic.Bool
+
+	return task.Map(ctx, notifications, concurrentLookups, func(ctx context.Context, notification models.Notification) (lookup, error) {
+		l := lookup{notification: notification}
+		if rateLimited.Load() {
+			return l, nil
+		}
+
+		subject, err := gh.Subject(ctx, *notification.SubjectURL)
+		switch {
+		case err == nil:
+			l.subject, l.done = subject, true
+		case errors.Is(err, github.ErrSubjectUnavailable):
+			l.done = true
+		case ctx.Err() != nil:
+			return l, ctx.Err()
+		default:
+			if github.IsRateLimited(err) {
+				rateLimited.Store(true)
+			}
+			slog.WarnContext(ctx, "Looking up a notification's subject failed", "id", notification.ID, "error", err)
+		}
+
+		return l, nil
+	})
+}

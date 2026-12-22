@@ -2,18 +2,24 @@
 
 Deliberate shortcuts taken to ship the Gitaway MVP quickly and cleanly.
 
-## 1. Static Classic PAT in `.env` & Unauthenticated `GET /`
+## 1. Static Classic PAT in `.env` & Unauthenticated Routes
 
 - `GITHUB_TOKEN` is read once from the environment in `services.New` and shared for all requests.
-- `GET /` has no authentication or authorization guard (`auth.Authenticated` / login flow).
+- No route has an authentication or authorization guard (`auth.Authenticated` / login flow). That includes the routes that change the GitHub account: marking threads as done and ignoring repositories.
+- The `notifications` broadcast channel is public, so anyone who can reach Reverb learns when the inbox changes. Reverb is bound to `127.0.0.1` through `REVERB_SERVER_HOST`.
 - GitHub's REST `GET /notifications` endpoint only supports Personal Access Tokens (Classic) with the `notifications` scope (or OAuth tokens), not fine-grained PATs.
 
-**Next step:** Add user authentication, per-user encrypted token storage (or OAuth App flow), and policy checks on notification routes before exposing the app beyond localhost.
+**Next step:** Add user authentication, per-user encrypted token storage (or OAuth App flow), and policy checks on every route, and a private broadcast channel before exposing the app beyond localhost.
 
 ## 2. Background Sync Trade-offs
 
-- Notification syncing runs in a scheduled background job (`jobs.SyncNotifications`) every minute, with a full sweep at minute 30 of each hour. The HTTP process, a queue worker, and the scheduler must all be running for the inbox to stay current after the first visit.
+- Notification syncing runs in a scheduled background job (`jobs.SyncNotifications`) every minute, with a full sweep at minute 30 of each hour. The HTTP process, a queue worker, and the scheduler must all be running for the inbox to fill and stay current; opening the page never starts a sync. Reverb is needed for live updates; without it the page falls back to polling every 5 minutes.
 - `If-Modified-Since` / `304 Not Modified` is deliberately not used because GitHub's `Last-Modified` on `/notifications` tracks the newest thread's activity rather than read/done removals; instead, a 1-request `per_page=1` head probe checks both the newest thread and `Link: rel="last"` total count. When GitHub omits `rel="last"`, the sync falls back to a full sweep.
+- "Done" and ignoring an author hide rows at once and reach GitHub later through `jobs.FlushGitHubWrites`, one write per second. A large batch takes several runs, and rows whose write keeps failing come back after 5 attempts.
+- Ignoring repositories calls GitHub inside the request, one per second, so ignoring many at once keeps that request open.
+- Read threads have no row, so the cleanup jobs list the whole GitHub inbox on each run (hourly, on Refresh, and when a rule is enabled) and mark at most 100 threads done. The pull request rules also look up every listed and read pull request each time.
+- If a flush deletes a row between a sync's fetch and its store, the row can reappear until the next sync.
+- A flush can hold a worker for 50 seconds, so the queue worker needs `--concurrency` above 1 to keep syncs and broadcasts moving.
 - There is no `X-Poll-Interval` dynamic backoff or configurable page cap on full sweeps.
 
 ## 3. Single-User Notification Persistence
@@ -37,10 +43,10 @@ Deliberate shortcuts taken to ship the Gitaway MVP quickly and cleanly.
 
 ## 6. Incomplete GitHub Client Coverage
 
-- Feature tests cover notification sync, first-visit rendering, and Refresh, using a fake GitHub HTTP server.
-- There is still no dedicated coverage for missing `GITHUB_TOKEN`, GitHub API error responses, or `subjectHTMLURL` mapping.
+- Feature tests cover syncing, triage, dismissals, ignores, and settings against a fake GitHub HTTP server. The write endpoints have not been exercised against the real API.
+- There is still no dedicated coverage for a missing `GITHUB_TOKEN` or `subjectHTMLURL` mapping.
 
-**Next step:** Add focused tests for token/auth failures and `subjectHTMLURL` mapping.
+**Next step:** Add focused tests for a missing token and `subjectHTMLURL` mapping.
 
 ## 7. Hand-written Tracing Transport for go-github
 

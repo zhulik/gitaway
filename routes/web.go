@@ -7,13 +7,25 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/ignoredauthors"
+	"app/handlers/ignoredrepositories"
 	"app/handlers/notifications"
 	"app/handlers/notificationsyncs"
+	"app/handlers/settings"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", notifications.Index).Name("notifications.index")
+	route.Delete("/notifications", notifications.Destroy).Name("notifications.destroy")
 	route.Post("/notifications/sync", notificationsyncs.Store).Name("notifications.sync")
+
+	route.Post("/ignored-repositories", ignoredrepositories.Store).Name("ignored-repositories.store")
+
+	route.Post("/ignored-authors", ignoredauthors.Store).Name("ignored-authors.store")
+	route.Delete("/ignored-authors/{ignored_author}", ignoredauthors.Destroy).Name("ignored-authors.destroy")
+
+	route.Get("/settings", settings.Edit).Name("settings.edit")
+	route.Put("/settings", settings.Update).Name("settings.update")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

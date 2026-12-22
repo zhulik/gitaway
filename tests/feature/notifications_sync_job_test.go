@@ -6,18 +6,15 @@ import (
 
 	"go.laravel.com/model"
 
-	"app/github"
 	"app/jobs"
 	"app/models"
-	"app/services"
 	"app/tests"
 )
 
 func TestSyncNotificationsJobStoresUnreadThreads(t *testing.T) {
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(2, time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC))}
-	srv := gh.server(t)
-	services.From(client.Context()).GitHub = github.NewClient("tok", github.WithBaseURL(srv.URL))
+	useGitHub(t, client, gh)
 
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
 

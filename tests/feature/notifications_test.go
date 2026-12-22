@@ -4,19 +4,15 @@ import (
 	"testing"
 	"time"
 
-	"go.laravel.com/cache"
-	"go.laravel.com/laraveltest"
+	"go.laravel.com/queuetest"
 
 	"app/database/factories"
-	"app/github"
 	"app/models"
-	"app/services"
 	"app/tests"
 )
 
 func TestNotificationsIndexRendersFromDatabase(t *testing.T) {
 	client := tests.New(t)
-	markNotificationsSynced(t, client)
 
 	older := client.Create(factories.Notification, func(n *models.Notification) {
 		n.ID = "1"
@@ -38,33 +34,44 @@ func TestNotificationsIndexRendersFromDatabase(t *testing.T) {
 		AssertProp("notifications.1.id", older.ID)
 }
 
-func TestNotificationsIndexSyncsOnFirstVisit(t *testing.T) {
+func TestNotificationsIndexNeverStartsASync(t *testing.T) {
 	client := tests.New(t)
-	gh := &fakeGitHub{threads: makeThreads(2, time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC))}
-	srv := gh.server(t)
-	services.From(client.Context()).GitHub = github.NewClient("tok", github.WithBaseURL(srv.URL))
+	queued := queuetest.New(client)
 
 	client.Get("/").
 		AssertOK().
 		AssertInertia("Notifications/Index").
-		AssertPropCount("notifications", 2).
-		AssertProp("notifications.0.id", "1").
-		AssertProp("notifications.1.id", "2")
+		AssertPropCount("notifications", 0)
+
+	queued.AssertNothingPushed()
+}
+
+func TestNotificationsIndexHidesDismissedAndUntriagedRows(t *testing.T) {
+	client := tests.New(t)
+	visible := client.Create(factories.Notification)
+	client.Create(factories.Notification, func(n *models.Notification) {
+		now := client.Now()
+		n.DismissedAt = &now
+	})
+	client.Create(factories.Notification, func(n *models.Notification) { n.TriagedAt = nil })
+
+	client.Get("/").
+		AssertPropCount("notifications", 1).
+		AssertProp("notifications.0.id", visible.ID).
+		AssertProp("pendingCount", 1)
 }
 
 func TestNotificationsRefreshSyncsFromGitHub(t *testing.T) {
 	client := tests.New(t)
 	base := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 	gh := &fakeGitHub{threads: makeThreads(1, base)}
-	srv := gh.server(t)
-	services.From(client.Context()).GitHub = github.NewClient("tok", github.WithBaseURL(srv.URL))
+	useGitHub(t, client, gh)
 
 	client.Create(factories.Notification, func(n *models.Notification) {
 		n.ID = "stale"
 		n.SubjectTitle = "Stale thread"
 		n.GitHubUpdatedAt = base.Add(-time.Hour)
 	})
-	markNotificationsSynced(t, client)
 
 	client.From("/").
 		Post("/notifications/sync", nil).
@@ -75,12 +82,4 @@ func TestNotificationsRefreshSyncsFromGitHub(t *testing.T) {
 		AssertInertia("Notifications/Index").
 		AssertPropCount("notifications", 1).
 		AssertProp("notifications.0.id", "1")
-}
-
-func markNotificationsSynced(t *testing.T, client *laraveltest.Client) {
-	t.Helper()
-
-	if err := cache.Put(client.Context(), "notifications:synced_at", time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC), time.Hour); err != nil {
-		t.Fatal(err)
-	}
 }

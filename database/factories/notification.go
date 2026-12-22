@@ -9,6 +9,8 @@ import (
 )
 
 var Notification = factory.New(func(fake *factory.Faker) models.Notification {
+	updatedAt := fake.Past(7 * 24 * time.Hour)
+
 	return models.Notification{
 		ID:              fake.UUID(),
 		Reason:          "mention",
@@ -20,6 +22,7 @@ var Notification = factory.New(func(fake *factory.Faker) models.Notification {
 		RepositoryURL:   "https://github.com/acme/app",
 		OwnerAvatarURL:  "https://avatars.githubusercontent.com/u/1",
 		Private:         false,
-		GitHubUpdatedAt: fake.Past(7 * 24 * time.Hour),
+		GitHubUpdatedAt: updatedAt,
+		TriagedAt:       &updatedAt,
 	}
 })
