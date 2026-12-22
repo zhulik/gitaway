@@ -191,7 +191,8 @@ func TestTheFullSyncCatchesALaterMerge(t *testing.T) {
 	assertVisible(t, client, "4")
 
 	gh.threads[0].Merged = true
-	client.Attempt(jobs.SyncNotifications{Full: true}).AssertSucceeded()
+	client.Travel(30 * time.Minute)
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
 
 	assertVisible(t, client)
 }
@@ -226,7 +227,8 @@ func TestRefreshMarksReadMergedPullRequestsDone(t *testing.T) {
 	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
 	gh.threads = []fakeThread{{ID: "1", UpdatedAt: base, Type: "PullRequest", Reason: "subscribed", Merged: true, Read: true}}
 
-	client.Post("/notifications/sync", nil)
+	client.Travel(30 * time.Minute)
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
 
 	if gh.called("DELETE /notifications/threads/1") != 1 {
 		t.Error("the read merged pull request was not marked done")

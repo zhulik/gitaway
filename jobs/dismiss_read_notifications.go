@@ -39,7 +39,9 @@ func (DismissReadNotifications) Handle(ctx context.Context) error {
 		ids[i] = thread.ID
 	}
 
-	return markReadThreadsDone(ctx, gh, ids)
+	_, err = markReadThreadsDone(ctx, gh, ids)
+
+	return err
 }
 
 func readThreads(ctx context.Context, gh *github.Client) ([]github.Notification, error) {
@@ -62,21 +64,24 @@ func readThreads(ctx context.Context, gh *github.Client) ([]github.Notification,
 
 // markReadThreadsDone writes to GitHub directly, because read threads have no
 // row to dismiss. Whatever it doesn't get to is found again by the next run.
-func markReadThreadsDone(ctx context.Context, gh *github.Client, ids []string) error {
+func markReadThreadsDone(ctx context.Context, gh *github.Client, ids []string) ([]string, error) {
+	var marked []string
 	for _, id := range ids[:min(len(ids), readWritesPerRun)] {
 		err := markReadThreadDone(ctx, gh, id)
 		if ctx.Err() != nil {
-			return ctx.Err()
+			return marked, ctx.Err()
 		}
 		if err != nil {
 			slog.WarnContext(ctx, "Marking a read notification done failed", "id", id, "error", err)
+		} else {
+			marked = append(marked, id)
 		}
 		if github.IsRateLimited(err) {
-			return nil
+			return marked, nil
 		}
 	}
 
-	return nil
+	return marked, nil
 }
 
 func markReadThreadDone(ctx context.Context, gh *github.Client, id string) error {

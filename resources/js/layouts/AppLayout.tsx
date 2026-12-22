@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useState } from 'react';
 
 const LINKS = [
     { href: '/', label: 'Notifications' },
+    { href: '/syncs', label: 'Syncs' },
     { href: '/settings', label: 'Settings' },
 ];
 
@@ -32,7 +33,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
                         <Link
                             key={link.href}
                             href={link.href}
-                            aria-current={path === link.href ? 'page' : undefined}
+                            aria-current={
+                                path === link.href || (link.href !== '/' && path.startsWith(link.href))
+                                    ? 'page'
+                                    : undefined
+                            }
                             className="font-medium text-zinc-500 hover:text-zinc-900 aria-[current=page]:text-zinc-900 dark:text-zinc-400 dark:hover:text-white dark:aria-[current=page]:text-white"
                         >
                             {link.label}

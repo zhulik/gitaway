@@ -15,3 +15,13 @@ func (NotificationsChanged) BroadcastOn() []broadcast.Channel {
 // GitHubWritesPending announces dismissed notifications that GitHub has not been
 // told about yet.
 type GitHubWritesPending struct{}
+
+var syncsChannel = broadcast.Public("syncs")
+
+// NotificationSyncsChanged tells history pages that a sync row was created,
+// updated, or deleted. The payload stays empty because the channel is public.
+type NotificationSyncsChanged struct{}
+
+func (NotificationSyncsChanged) BroadcastOn() []broadcast.Channel {
+	return []broadcast.Channel{syncsChannel}
+}

@@ -1,0 +1,358 @@
+package feature_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"go.laravel.com/cache"
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/queuetest"
+
+	"app/database/factories"
+	"app/jobs"
+	"app/models"
+	"app/tests"
+)
+
+func TestSyncRecordsImportedThreads(t *testing.T) {
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{threads: makeThreads(2, base)})
+
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
+	sync := latestSync(t, client)
+	if sync.Status != models.SyncSucceeded || !sync.Full {
+		t.Fatalf("sync = %+v, want a succeeded full run", sync)
+	}
+	if got := sync.Details.V.Imported; len(got) != 2 {
+		t.Fatalf("imported %v, want 2 threads", got)
+	}
+}
+
+func TestEmptyIncrementalSuccessIsDiscarded(t *testing.T) {
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base)})
+	syncNow(t, client, false)
+	client.AssertDatabaseCount("notification_syncs", 1)
+
+	syncNow(t, client, false)
+
+	client.AssertDatabaseCount("notification_syncs", 1)
+}
+
+func TestEmptyFullSweepIsKept(t *testing.T) {
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base)})
+	syncNow(t, client, false)
+
+	client.Travel(30 * time.Minute)
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
+	client.AssertDatabaseCount("notification_syncs", 2)
+	sync := latestSync(t, client)
+	if !sync.Full || sync.Status != models.SyncSucceeded {
+		t.Fatalf("sync = %+v, want a kept empty full sweep", sync)
+	}
+	if sync.Details.V.Worked() {
+		t.Fatalf("empty sweep recorded work: %+v", sync.Details.V)
+	}
+}
+
+func TestFailedSyncsAreKept(t *testing.T) {
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{threads: makeThreads(60, base), failPage: 1})
+
+	client.Attempt(jobs.SyncNotifications{}).AssertFailed()
+
+	sync := latestSync(t, client)
+	if sync.Status != models.SyncFailed || sync.FinishedAt == nil || sync.Error == nil || *sync.Error == "" {
+		t.Fatalf("sync = %+v, want a kept failure", sync)
+	}
+}
+
+func TestLockTimeoutKeepsAFailedSync(t *testing.T) {
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{})
+
+	lock := cache.Lock("notifications:sync", time.Minute)
+	acquired, err := lock.Acquire(client.Context())
+	if err != nil || !acquired {
+		t.Fatalf("could not hold the sync lock: acquired=%v err=%v", acquired, err)
+	}
+	t.Cleanup(func() { _, _ = lock.Release(client.Context()) })
+
+	ctx, cancel := context.WithTimeout(client.Context(), 300*time.Millisecond)
+	defer cancel()
+	if err := (jobs.SyncNotifications{}).Handle(ctx); err == nil {
+		t.Fatal("expected the sync to fail while the lock was held")
+	}
+
+	sync := latestSync(t, client)
+	if sync.Status != models.SyncFailed || sync.Error == nil {
+		t.Fatalf("sync = %+v, want a failed lock timeout", sync)
+	}
+}
+
+func TestLeftoverTriageOnlyIsRecorded(t *testing.T) {
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: makeThreads(1, base), failSubjects: true}
+	useGitHub(t, client, gh)
+	syncNow(t, client, false)
+
+	gh.failSubjects = false
+	syncNow(t, client, false)
+
+	sync := latestSync(t, client)
+	if sync.Status != models.SyncSucceeded || sync.Full {
+		t.Fatalf("sync = %+v, want a kept incremental triage run", sync)
+	}
+	if sync.Details.V.Worked() {
+		t.Fatalf("triage-only run recorded fetch work: %+v", sync.Details.V)
+	}
+	assertVisible(t, client, "1")
+}
+
+func TestScheduledSyncSkipsWhenTheLastRunJustFinished(t *testing.T) {
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base)})
+
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
+	client.AssertDatabaseCount("notification_syncs", 1)
+}
+
+func TestRefreshIgnoresTheSkipAndAlwaysSweeps(t *testing.T) {
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: makeThreads(1, base)}
+	useGitHub(t, client, gh)
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
+	gh.requests.Store(0)
+	client.From("/").Post("/notifications/sync", nil).AssertRedirect("/")
+
+	client.AssertDatabaseCount("notification_syncs", 2)
+	sync := latestSync(t, client)
+	if !sync.Full {
+		t.Fatal("refresh did not record a full sweep")
+	}
+	if got := gh.requests.Load(); got < 1 {
+		t.Fatal("refresh did not talk to GitHub")
+	}
+}
+
+func TestFailedFullSweepStillCountsForTheThirtyMinuteClock(t *testing.T) {
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: makeThreads(1, base), failPage: 1}
+	useGitHub(t, client, gh)
+
+	client.Attempt(jobs.SyncNotifications{}).AssertFailed()
+	failed := latestSync(t, client)
+	if !failed.Full || failed.Status != models.SyncFailed {
+		t.Fatalf("sync = %+v, want a failed full sweep", failed)
+	}
+
+	gh.failPage = 0
+	client.Travel(11 * time.Second)
+	gh.requests.Store(0)
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
+	sync := latestSync(t, client)
+	if sync.Full {
+		t.Fatal("the next scheduled run swept again before 30 minutes")
+	}
+	if got := gh.requests.Load(); got != 2 {
+		t.Fatalf("incremental catch-up cost %d requests, want 2", got)
+	}
+
+	client.Travel(30 * time.Minute)
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	if !latestSync(t, client).Full {
+		t.Fatal("a full sweep did not run after 30 minutes")
+	}
+}
+
+func TestCleanupRunsAfterASyncThatChangedTheInbox(t *testing.T) {
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: mergedThreads()}
+	useGitHub(t, client, gh)
+	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
+
+	syncNow(t, client, false)
+
+	sync := latestSync(t, client)
+	if len(sync.Details.V.Dismissed) == 0 {
+		t.Fatal("cleanup did not record dismissed threads")
+	}
+	if gh.called("DELETE /notifications/threads/1") != 1 {
+		t.Errorf("this run's dismissal was not marked done, got %v", gh.calls)
+	}
+	if len(sync.Details.V.MarkedDone) == 0 {
+		t.Fatal("markedDone was empty")
+	}
+}
+
+func TestQuietThirtyMinuteFullSyncStillCleansUp(t *testing.T) {
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: mergedThreads()[3:]}
+	useGitHub(t, client, gh)
+	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
+	syncNow(t, client, false)
+	assertVisible(t, client, "4")
+
+	gh.threads[0].Merged = true
+	client.Travel(30 * time.Minute)
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
+	assertVisible(t, client)
+	sync := latestSync(t, client)
+	if !sync.Full {
+		t.Fatal("the 30-minute run was not a full sweep")
+	}
+	if len(sync.Details.V.Dismissed) == 0 {
+		t.Fatal("quiet full sync did not clean up")
+	}
+}
+
+func TestEmptyRefreshDoesNotCleanUp(t *testing.T) {
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: mergedThreads()[3:]}
+	useGitHub(t, client, gh)
+	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
+	syncNow(t, client, false)
+	assertVisible(t, client, "4")
+
+	gh.threads[0].Merged = true
+	client.Post("/notifications/sync", nil)
+
+	assertVisible(t, client, "4")
+}
+
+func TestEnablingACleanupRuleDoesNotWriteASyncRow(t *testing.T) {
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: mergedThreads()}
+	useGitHub(t, client, gh)
+	syncNow(t, client, false)
+	before, err := model.Query[models.NotificationSync]().Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true}).AssertRedirect("/settings")
+
+	after, err := model.Query[models.NotificationSync]().Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after != before {
+		t.Fatalf("settings cleanup wrote a sync row: before=%d after=%d", before, after)
+	}
+	assertVisible(t, client, "2", "3", "4")
+}
+
+func TestSyncMarksOnlyItsOwnDismissalsDone(t *testing.T) {
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: mergedThreads()}
+	useGitHub(t, client, gh)
+	syncNow(t, client, false)
+	queued := queuetest.New(client)
+
+	client.DeleteJSON("/notifications", dismissBody("2")).AssertRedirect("/")
+	queued.AssertPushed[jobs.FlushGitHubWrites]()
+
+	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
+	client.Travel(30 * time.Minute)
+	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
+	sync := latestSync(t, client)
+	for _, id := range sync.Details.V.Dismissed {
+		if id == "2" {
+			t.Fatal("the sync claimed a user Done leftover")
+		}
+	}
+	for _, id := range sync.Details.V.MarkedDone {
+		if id == "2" {
+			t.Fatal("the sync marked a user Done leftover as its own")
+		}
+	}
+	if gh.called("DELETE /notifications/threads/1") != 1 {
+		t.Errorf("this run's dismissal was not marked done, got %v", gh.calls)
+	}
+}
+
+func TestNotificationSyncsArePrunedAfterSevenDays(t *testing.T) {
+	client := tests.New(t)
+	old := client.Create(factories.NotificationSync, func(sync *models.NotificationSync) {
+		started := client.Now().Add(-8 * 24 * time.Hour)
+		finished := started.Add(time.Second)
+		sync.StartedAt = started
+		sync.FinishedAt = &finished
+	})
+	kept := client.Create(factories.NotificationSync)
+
+	if err := jobs.PruneNotificationSyncs(client.Context()); err != nil {
+		t.Fatal(err)
+	}
+
+	client.AssertModelMissing(&old)
+	client.AssertModelExists(&kept)
+}
+
+func TestSyncHistoryPages(t *testing.T) {
+	client := tests.New(t)
+	sync := client.Create(factories.NotificationSync, func(row *models.NotificationSync) {
+		row.Full = true
+		row.Details = db.NewJSON(models.NotificationSyncDetails{
+			Imported:   []string{"11"},
+			Updated:    []string{},
+			Removed:    []string{},
+			Dismissed:  []string{"12"},
+			MarkedDone: []string{"12"},
+		})
+	})
+
+	client.Get("/syncs").
+		AssertOK().
+		AssertInertia("Syncs/Index").
+		AssertPropCount("syncs.data", 1).
+		AssertProp("syncs.data.0.id", sync.ID).
+		AssertProp("syncs.data.0.full", true).
+		AssertProp("syncs.data.0.imported", 1).
+		AssertProp("syncs.data.0.dismissed", 1)
+
+	client.Get(client.Route("syncs.show", &sync)).
+		AssertOK().
+		AssertInertia("Syncs/Show").
+		AssertProp("sync.id", sync.ID).
+		AssertProp("sync.details.imported.0", "11").
+		AssertProp("sync.details.markedDone.0", "12")
+}
+
+func TestSyncJobDoesNotRetryAndTimesOutAtFiftySeconds(t *testing.T) {
+	opts := jobs.SyncNotifications{}.JobOptions()
+	if opts.Tries != 1 {
+		t.Fatalf("Tries = %d, want 1", opts.Tries)
+	}
+	if opts.Timeout != 50*time.Second {
+		t.Fatalf("Timeout = %s, want 50s", opts.Timeout)
+	}
+	if opts.UniqueFor != 0 {
+		t.Fatalf("UniqueFor = %s, want uniqueness disabled", opts.UniqueFor)
+	}
+}
+
+func latestSync(t *testing.T, client *laraveltest.Client) models.NotificationSync {
+	t.Helper()
+
+	sync, err := model.Query[models.NotificationSync]().
+		OrderByDesc("id").
+		First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return sync
+}

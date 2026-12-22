@@ -103,13 +103,17 @@ func (s *syncer) settle(ctx context.Context, rules triageRules, l lookup) error 
 		if err != nil {
 			return err
 		}
-		s.dismissed = s.dismissed || dismissed > 0
+		if dismissed > 0 {
+			s.dismissed = true
+			s.details.Dismissed = append(s.details.Dismissed, l.notification.ID)
+		}
 	}
 
 	if _, err := row.Update(ctx, values); err != nil {
 		return err
 	}
 	s.changed = true
+	s.triaged = true
 
 	return nil
 }

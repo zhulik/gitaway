@@ -21,7 +21,9 @@ var base = time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 func syncNow(t *testing.T, client *laraveltest.Client, full bool) {
 	t.Helper()
 
-	if err := (jobs.SyncNotifications{Full: full}).Handle(client.Context()); err != nil {
+	client.Travel(11 * time.Second)
+	job := jobs.SyncNotifications{Refresh: full}
+	if err := job.Handle(client.Context()); err != nil {
 		t.Fatal(err)
 	}
 }

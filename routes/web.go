@@ -18,6 +18,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", notifications.Index).Name("notifications.index")
 	route.Delete("/notifications", notifications.Destroy).Name("notifications.destroy")
 	route.Post("/notifications/sync", notificationsyncs.Store).Name("notifications.sync")
+	route.Get("/syncs", notificationsyncs.Index).Name("syncs.index")
+	route.Get("/syncs/{notification_sync}", notificationsyncs.Show).Name("syncs.show")
 
 	route.Post("/ignored-repositories", ignoredrepositories.Store).Name("ignored-repositories.store")
 

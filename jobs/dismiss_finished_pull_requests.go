@@ -71,7 +71,9 @@ func (DismissFinishedPullRequests) Handle(ctx context.Context) error {
 		return err
 	}
 
-	return markReadThreadsDone(ctx, gh, finished)
+	_, err = markReadThreadsDone(ctx, gh, finished)
+
+	return err
 }
 
 // finishedPullRequests returns the IDs of the notifications whose pull request

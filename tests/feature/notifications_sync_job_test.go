@@ -18,6 +18,8 @@ func TestSyncNotificationsJobStoresUnreadThreads(t *testing.T) {
 
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
 
+	client.AssertDatabaseCount("notification_syncs", 1)
+
 	n, err := model.Query[models.Notification]().Count(client.Context())
 	if err != nil || n != 2 {
 		t.Fatalf("expected 2 rows, got %d (err=%v)", n, err)
