@@ -1,0 +1,125 @@
+package actions
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"go.laravel.com/model"
+
+	"app/github"
+	"app/models"
+	"app/services"
+)
+
+// MergeError names the pull request GitHub or the stored row refused, so the
+// handler can flash which merge stopped.
+type MergeError struct {
+	Repository string
+	Title      string
+	Err        error
+}
+
+func (e *MergeError) Error() string {
+	return fmt.Sprintf("%s (%s) could not be merged: %v", e.Title, e.Repository, e.Err)
+}
+
+func (e *MergeError) Unwrap() error { return e.Err }
+
+// MergePullRequests merges each distinct open pull request in the given
+// notifications, then dismisses every notification for that pull request.
+// It stops at the first failure so later pull requests stay in the list.
+func MergePullRequests(ctx context.Context, notificationIDs []string) error {
+	notifications, err := model.Query[models.Notification]().
+		Scope(models.Visible).
+		WhereIn("id", notificationIDs).
+		Get(ctx)
+	if err != nil {
+		return err
+	}
+
+	byID := make(map[string]models.Notification, len(notifications))
+	for _, notification := range notifications {
+		byID[notification.ID] = notification
+	}
+
+	var pullRequests []models.Notification
+	seen := map[string]bool{}
+	for _, id := range notificationIDs {
+		notification, ok := byID[id]
+		if !ok {
+			return &MergeError{Title: "Pull request", Repository: "unknown", Err: errors.New("notification not found")}
+		}
+		if !mergeable(notification) {
+			return mergeFailed(notification, errors.New("pull request is not mergeable"))
+		}
+		if seen[*notification.SubjectURL] {
+			continue
+		}
+		seen[*notification.SubjectURL] = true
+		pullRequests = append(pullRequests, notification)
+	}
+
+	gh := services.From(ctx).GitHub
+	dismissedAny := false
+	for _, notification := range pullRequests {
+		dismissed, err := mergeAndDismiss(ctx, gh, notification)
+		if dismissed {
+			dismissedAny = true
+		}
+		if err != nil {
+			if dismissedAny {
+				return errors.Join(err, announceDismissal(ctx))
+			}
+			return err
+		}
+	}
+	if dismissedAny {
+		return announceDismissal(ctx)
+	}
+
+	return nil
+}
+
+func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models.Notification) (bool, error) {
+	subject, err := gh.Subject(ctx, *notification.SubjectURL)
+	if err != nil {
+		return false, mergeFailed(notification, err)
+	}
+	if !subject.Merged {
+		if subject.State != models.StateOpen || subject.Draft {
+			return false, mergeFailed(notification, errors.New("pull request is no longer open or is a draft"))
+		}
+		if err := gh.MergePullRequest(ctx, *notification.SubjectURL); err != nil && !errors.Is(err, github.ErrAlreadyMerged) {
+			return false, mergeFailed(notification, err)
+		}
+
+		subject, err = gh.Subject(ctx, *notification.SubjectURL)
+		if err != nil {
+			return false, mergeFailed(notification, err)
+		}
+		if !subject.Merged {
+			return false, mergeFailed(notification, github.ErrNotMerged)
+		}
+	}
+
+	dismissed, err := Dismiss(ctx, model.Query[models.Notification]().
+		Scope(models.ForSubjectURL[models.Notification](*notification.SubjectURL)).
+		Scope(models.ForRepository[models.Notification](notification.Repository)))
+	if err != nil {
+		return false, err
+	}
+
+	return dismissed > 0, nil
+}
+
+func mergeable(notification models.Notification) bool {
+	return notification.SubjectType == models.SubjectPullRequest &&
+		notification.SubjectState != nil && *notification.SubjectState == models.StateOpen &&
+		notification.Draft != nil && !*notification.Draft &&
+		notification.SubjectURL != nil && *notification.SubjectURL != ""
+}
+
+func mergeFailed(notification models.Notification, err error) error {
+	return &MergeError{Repository: notification.Repository, Title: notification.SubjectTitle, Err: err}
+}

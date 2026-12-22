@@ -27,6 +27,7 @@ type Notification struct {
 	SubjectType     string     `json:"subjectType"`
 	SubjectURL      *string    `json:"-" db:"subject_url"`
 	SubjectState    *string    `json:"subjectState"`
+	Draft           *bool      `json:"draft"`
 	HTMLURL         string     `json:"htmlUrl" db:"html_url"`
 	Repository      string     `json:"repository"`
 	RepositoryURL   string     `json:"repositoryUrl" db:"repository_url"`
@@ -81,6 +82,22 @@ func NotTriaged[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNull[T]("triaged_at")(q)
 }
 
+func MissingDraft[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereNull[T]("draft")(q)
+}
+
+func PullRequest[T any](q *model.Builder[T]) *model.Builder[T] {
+	return whereEq[T]("subject_type", SubjectPullRequest)(q)
+}
+
+func MissingPullRequestDraft[T any](q *model.Builder[T]) *model.Builder[T] {
+	return q.Scope(PullRequest[T]).Scope(HasSubjectURL[T]).Scope(MissingDraft[T])
+}
+
+func ForSubjectURL[T any](subjectURL string) func(*model.Builder[T]) *model.Builder[T] {
+	return whereEq[T]("subject_url", subjectURL)
+}
+
 func HasSubjectURL[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNotNull[T]("subject_url")(q)
 }
@@ -99,8 +116,13 @@ func ForRepository[T any](repository string) func(*model.Builder[T]) *model.Buil
 
 // AwaitingTriage matches rows that were never looked up or whose thread has
 // had activity since, because triaged_at holds the github_updated_at value the
-// row was triaged for.
+// row was triaged for. Pull requests from before draft was stored are looked
+// up again so Merge can tell a draft from an open pull request.
 func AwaitingTriage[T any](q *model.Builder[T]) *model.Builder[T] {
-	return q.Scope(NotDismissed[T]).
-		WhereRaw("triaged_at is null or triaged_at <> github_updated_at")
+	return q.Scope(NotDismissed[T]).WhereGroup(func(q *model.Builder[T]) *model.Builder[T] {
+		return q.WhereRaw("triaged_at is null or triaged_at <> github_updated_at").
+			OrWhereGroup(func(q *model.Builder[T]) *model.Builder[T] {
+				return q.Scope(MissingPullRequestDraft[T])
+			})
+	})
 }

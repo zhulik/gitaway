@@ -5,6 +5,8 @@ interface Props {
     notification: Notification;
     canIgnoreAuthor: boolean;
     onDone: () => void;
+    canMerge: boolean;
+    onMerge: () => void;
     onIgnoreRepository: () => void;
     onIgnoreAuthor: () => void;
 }
@@ -16,6 +18,8 @@ export default function NotificationMenu({
     notification,
     canIgnoreAuthor,
     onDone,
+    canMerge,
+    onMerge,
     onIgnoreRepository,
     onIgnoreAuthor,
 }: Props) {
@@ -40,6 +44,13 @@ export default function NotificationMenu({
                         Done
                     </button>
                 </MenuItem>
+                {canMerge && (
+                    <MenuItem>
+                        <button type="button" onClick={onMerge} className={ITEM}>
+                            Merge
+                        </button>
+                    </MenuItem>
+                )}
                 <MenuItem>
                     <button type="button" onClick={onIgnoreRepository} className={ITEM}>
                         Ignore {notification.repository}

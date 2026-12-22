@@ -85,6 +85,9 @@ func (s *syncer) settle(ctx context.Context, rules triageRules, l lookup) error 
 		"author_login":      nil,
 		"author_avatar_url": nil,
 	}
+	if l.notification.SubjectType == models.SubjectPullRequest {
+		values["draft"] = l.subject.Draft
+	}
 	if author := l.subject.Author; author != nil {
 		values["author_id"] = author.ID
 		values["author_login"] = author.Login

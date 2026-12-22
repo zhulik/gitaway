@@ -1,12 +1,12 @@
 # Gitaway
 
-A notification manager for GitHub: mark threads as done, ignore repositories and authors, and clear out merged pull requests.
+A notification manager for GitHub: mark threads as done, merge pull requests, ignore repositories and authors, and clear out merged pull requests.
 
-Gitaway is a personal, single-user instance. There is no login page. Keep it on localhost, or set optional HTTP Basic Auth before exposing it. "Done" and "Ignore" change your real GitHub account.
+Gitaway is a personal, single-user instance. There is no login page. Keep it on localhost, or set optional HTTP Basic Auth before exposing it. "Done", "Merge", and "Ignore" change your real GitHub account.
 
 ## Running Locally
 
-You need Docker and [mise](https://mise.jdx.dev), plus a classic personal access token with the `notifications` scope. Without the `repo` scope, threads in private repositories are shown without an author, and merged pull requests there are never cleared.
+You need Docker and [mise](https://mise.jdx.dev), plus a classic personal access token with the `notifications` scope. Merging pull requests needs `repo` (or equivalent repository write access); without it GitHub refuses the merge. Without the `repo` scope, threads in private repositories are shown without an author, and merged pull requests there are never cleared.
 
 ```sh
 mise install

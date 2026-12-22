@@ -217,6 +217,11 @@ func (s *syncer) fetch(ctx context.Context, full bool) error {
 		if full, err = missesSubjectURLs(ctx); err != nil {
 			return err
 		}
+		if !full {
+			if full, err = missesDraft(ctx); err != nil {
+				return err
+			}
+		}
 	}
 	if full {
 		return s.sweep(ctx)
@@ -473,4 +478,10 @@ func (s *syncer) markDismissedDone(ctx context.Context) error {
 	}
 
 	return s.persistProgress(ctx)
+}
+
+func missesDraft(ctx context.Context) (bool, error) {
+	return model.Query[models.Notification]().
+		Scope(models.MissingPullRequestDraft).
+		Exists(ctx)
 }

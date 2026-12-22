@@ -20,7 +20,10 @@ interface Props {
     viewerId: number | null;
 }
 
-type Confirmation = { kind: 'repositories'; ids: string[] } | { kind: 'author'; notification: Notification };
+type Confirmation =
+    | { kind: 'repositories'; ids: string[] }
+    | { kind: 'author'; notification: Notification }
+    | { kind: 'merge'; ids: string[] };
 
 const FALLBACK_POLL_MS = 5 * 60_000;
 const WAITING_POLL_MS = 5_000;
@@ -52,6 +55,17 @@ export default function Index({ notifications, repositories, repository, sort, d
         router.delete('/notifications', { data: { ids: doneIds }, ...removing((item) => done.has(item.id)) });
     };
 
+    const mergePullRequests = (notificationIds: string[]) => {
+        const urls = new Set(
+            notifications.filter((item) => notificationIds.includes(item.id)).map((item) => item.htmlUrl),
+        );
+        router.post(
+            '/pull-request-merges',
+            { notificationIds },
+            removing((item) => urls.has(item.htmlUrl)),
+        );
+    };
+
     const ignoreRepositories = (notificationIds: string[]) => {
         const ignored = repositoriesOf(notifications, notificationIds);
         router.post(
@@ -74,6 +88,8 @@ export default function Index({ notifications, repositories, repository, sort, d
             ignoreRepositories(confirmation.ids);
         } else if (confirmation?.kind === 'author') {
             ignoreAuthor(confirmation.notification);
+        } else if (confirmation?.kind === 'merge') {
+            mergePullRequests(confirmation.ids);
         }
         setConfirmation(null);
     };
@@ -138,6 +154,11 @@ export default function Index({ notifications, repositories, repository, sort, d
                                 busy={requests > 0}
                                 onToggleAll={selection.toggleAll}
                                 onDone={() => markDone([...selection.selected])}
+                                canMerge={
+                                    selection.selected.size > 0 &&
+                                    notifications.filter((item) => selection.selected.has(item.id)).every(canMerge)
+                                }
+                                onMerge={() => setConfirmation({ kind: 'merge', ids: [...selection.selected] })}
                                 onIgnoreRepositories={() =>
                                     setConfirmation({ kind: 'repositories', ids: [...selection.selected] })
                                 }
@@ -156,6 +177,8 @@ export default function Index({ notifications, repositories, repository, sort, d
                                                     selection.toggle(item.id, checked, shiftKey)
                                                 }
                                                 onDone={() => markDone([item.id])}
+                                                canMerge={canMerge(item)}
+                                                onMerge={() => setConfirmation({ kind: 'merge', ids: [item.id] })}
                                                 onIgnoreRepository={() =>
                                                     setConfirmation({ kind: 'repositories', ids: [item.id] })
                                                 }
@@ -184,11 +207,22 @@ export default function Index({ notifications, repositories, repository, sort, d
 
             <ConfirmDialog
                 open={confirmation !== null}
-                title={confirmation?.kind === 'author' ? 'Ignore this author?' : 'Ignore on GitHub?'}
-                confirmLabel="Ignore"
+                title={
+                    confirmation?.kind === 'author'
+                        ? 'Ignore this author?'
+                        : confirmation?.kind === 'merge'
+                          ? distinctPullRequests(notifications, confirmation.ids).length > 1
+                              ? 'Merge these pull requests?'
+                              : 'Merge this pull request?'
+                          : 'Ignore on GitHub?'
+                }
+                confirmLabel={confirmation?.kind === 'merge' ? 'Merge' : 'Ignore'}
                 onConfirm={confirm}
                 onClose={() => setConfirmation(null)}
             >
+                {confirmation?.kind === 'merge' && (
+                    <MergeSummary notifications={notifications} ids={confirmation.ids} />
+                )}
                 {confirmation?.kind === 'repositories' && (
                     <RepositoriesSummary notifications={notifications} ids={confirmation.ids} />
                 )}
@@ -218,6 +252,45 @@ function HamburgerIcon() {
         <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="size-4">
             <path d="M2 4.25A.75.75 0 0 1 2.75 3.5h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 4.25Zm0 3.75A.75.75 0 0 1 2.75 7.25h10.5a.75.75 0 0 1 0 1.5H2.75A.75.75 0 0 1 2 8Zm.75 3a.75.75 0 0 0 0 1.5h10.5a.75.75 0 0 0 0-1.5H2.75Z" />
         </svg>
+    );
+}
+
+function canMerge(notification: Notification): boolean {
+    return (
+        notification.subjectType === 'PullRequest' &&
+        notification.subjectState === 'open' &&
+        notification.draft === false &&
+        notification.htmlUrl !== ''
+    );
+}
+
+function distinctPullRequests(notifications: Notification[], ids: string[]): Notification[] {
+    const wanted = new Set(ids);
+    const seen = new Set<string>();
+    return notifications.filter((item) => {
+        if (!wanted.has(item.id) || seen.has(item.htmlUrl)) return false;
+        seen.add(item.htmlUrl);
+        return true;
+    });
+}
+
+function MergeSummary({ notifications, ids }: { notifications: Notification[]; ids: string[] }) {
+    const pullRequests = distinctPullRequests(notifications, ids);
+    return (
+        <>
+            <p>
+                Gitaway will merge {pullRequests.length === 1 ? 'this pull request' : 'these pull requests'} with a
+                merge commit and mark every notification for {pullRequests.length === 1 ? 'it' : 'them'} as done:
+            </p>
+            <ul className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+                {pullRequests.map((item) => (
+                    <li key={item.htmlUrl}>
+                        <span className="font-medium text-zinc-900 dark:text-zinc-100">{item.subjectTitle}</span> (
+                        {item.repository})
+                    </li>
+                ))}
+            </ul>
+        </>
     );
 }
 

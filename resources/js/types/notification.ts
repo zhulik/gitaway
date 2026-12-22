@@ -6,6 +6,7 @@ export interface Notification {
     subjectTitle: string;
     subjectType: string;
     subjectState: 'open' | 'closed' | 'merged' | null;
+    draft: boolean | null;
     htmlUrl: string;
     repository: string;
     repositoryUrl: string;

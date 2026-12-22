@@ -35,6 +35,7 @@ type fakeThread struct {
 	AuthorID   int64
 	State      string
 	Merged     bool
+	Draft      bool
 
 	// Read and Done threads are only listed when a request asks for them.
 	Read bool
@@ -61,11 +62,15 @@ type fakeGitHub struct {
 	failPage     int
 	omitLastLink bool
 
-	missingSubjects []string
-	failSubjects    bool
-	failDone        bool
-	rateLimitDone   bool
-	failIgnoring    []string
+	missingSubjects     []string
+	failSubjects        bool
+	failDone            bool
+	rateLimitDone       bool
+	failIgnoring        []string
+	failMerges          []string
+	alreadyMerged       []string
+	mergeWithoutMerging []string
+	mergeMethods        []string
 
 	mu      sync.Mutex
 	calls   []string
@@ -117,6 +122,8 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.done(w, id)
+	case strings.HasSuffix(r.URL.Path, "/merge"):
+		f.merge(w, r)
 	case strings.HasSuffix(r.URL.Path, "/subscription"):
 		f.ignore(w, r, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/repos/"), "/subscription"))
 	default:
@@ -187,6 +194,7 @@ func (f *fakeGitHub) subject(w http.ResponseWriter, path string) {
 		reply(w, map[string]any{
 			"state":  orDefault(th.State, "open"),
 			"merged": th.Merged,
+			"draft":  th.Draft,
 			"user": map[string]any{
 				"id":         author,
 				"login":      fmt.Sprintf("user-%d", author),
@@ -196,6 +204,42 @@ func (f *fakeGitHub) subject(w http.ResponseWriter, path string) {
 		return
 	}
 
+	http.Error(w, "{}", http.StatusNotFound)
+}
+
+func (f *fakeGitHub) merge(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Method string `json:"merge_method"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	if r.Method != http.MethodPut {
+		http.Error(w, "{}", http.StatusMethodNotAllowed)
+		return
+	}
+	f.mergeMethods = append(f.mergeMethods, body.Method)
+	for i, th := range f.threads {
+		if th.subjectPath()+"/merge" != r.URL.Path {
+			continue
+		}
+		if slices.Contains(f.failMerges, th.ID) {
+			http.Error(w, `{"message":"Pull request is not mergeable"}`, http.StatusMethodNotAllowed)
+			return
+		}
+		if slices.Contains(f.mergeWithoutMerging, th.ID) {
+			reply(w, map[string]any{"merged": false, "message": "Pull Request successfully merged"})
+			return
+		}
+		if slices.Contains(f.alreadyMerged, th.ID) || th.Merged {
+			f.threads[i].Merged = true
+			f.threads[i].State = "closed"
+			http.Error(w, `{"message":"Pull request already merged"}`, http.StatusMethodNotAllowed)
+			return
+		}
+		f.threads[i].Merged = true
+		f.threads[i].State = "closed"
+		reply(w, map[string]any{"merged": true})
+		return
+	}
 	http.Error(w, "{}", http.StatusNotFound)
 }
 

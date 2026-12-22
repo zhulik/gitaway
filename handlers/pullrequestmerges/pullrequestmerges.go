@@ -1,0 +1,44 @@
+package pullrequestmerges
+
+import (
+	"errors"
+	"fmt"
+
+	laravel "go.laravel.com"
+	"go.laravel.com/broadcast"
+	"go.laravel.com/inertia"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+	"go.laravel.com/web"
+
+	"app/actions"
+)
+
+type NewPullRequestMerges struct {
+	NotificationIDs []string `json:"notificationIds"`
+}
+
+func (f *NewPullRequestMerges) Rules() validation.Rules {
+	return validation.For(f,
+		rule.Field(&f.NotificationIDs, rule.Required, rule.Max(5000), rule.Each(rule.Required)),
+	)
+}
+
+func Store(r *web.Request) *web.Response {
+	form, err := r.Validate[NewPullRequestMerges]()
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if err := actions.MergePullRequests(broadcast.ToOthers(r), form.NotificationIDs); err != nil {
+		var mergeErr *actions.MergeError
+		if errors.As(err, &mergeErr) {
+			inertia.Flash(r, "error", fmt.Sprintf("%s (%s) could not be merged.", mergeErr.Title, mergeErr.Repository))
+		} else {
+			laravel.Report(r, err)
+			inertia.Flash(r, "error", "The pull request could not be merged.")
+		}
+	}
+
+	return web.Back()
+}

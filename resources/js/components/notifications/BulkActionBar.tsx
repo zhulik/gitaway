@@ -7,6 +7,8 @@ interface Props {
     onToggleAll: (checked: boolean) => void;
     onDone: () => void;
     onIgnoreRepositories: () => void;
+    canMerge: boolean;
+    onMerge: () => void;
 }
 
 const BUTTON =
@@ -19,6 +21,8 @@ export default function BulkActionBar({
     onToggleAll,
     onDone,
     onIgnoreRepositories,
+    canMerge,
+    onMerge,
 }: Props) {
     const allSelected = selectedCount === total;
 
@@ -38,6 +42,11 @@ export default function BulkActionBar({
                     <button type="button" disabled={busy} onClick={onDone} className={BUTTON}>
                         Done
                     </button>
+                    {canMerge && (
+                        <button type="button" disabled={busy} onClick={onMerge} className={BUTTON}>
+                            Merge
+                        </button>
+                    )}
                     <button type="button" disabled={busy} onClick={onIgnoreRepositories} className={BUTTON}>
                         Ignore repositories
                     </button>

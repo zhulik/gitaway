@@ -11,6 +11,7 @@ import (
 	"app/handlers/ignoredrepositories"
 	"app/handlers/notifications"
 	"app/handlers/notificationsyncs"
+	"app/handlers/pullrequestmerges"
 	"app/handlers/settings"
 )
 
@@ -22,6 +23,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/syncs", notificationsyncs.Index).Name("syncs.index")
 	route.Get("/syncs/{notification_sync}", notificationsyncs.Show).Name("syncs.show")
 
+	route.Post("/pull-request-merges", pullrequestmerges.Store).Name("pull-request-merges.store")
 	route.Post("/ignored-repositories", ignoredrepositories.Store).Name("ignored-repositories.store")
 
 	route.Post("/ignored-authors", ignoredauthors.Store).Name("ignored-authors.store")

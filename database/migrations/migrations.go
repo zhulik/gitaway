@@ -15,4 +15,5 @@ var All = []db.Migration{
 	{Name: "2026_12_22_154000_add_dismiss_read_notifications_to_settings_table", Run: addDismissReadNotificationsToSettingsTable},
 	{Name: "2026_12_22_154500_add_dismiss_closed_pull_requests_to_settings_table", Run: addDismissClosedPullRequestsToSettingsTable},
 	{Name: "2026_12_22_200000_create_notification_syncs_table", Run: createNotificationSyncsTable},
+	{Name: "2026_12_22_210000_add_draft_to_notifications_table", Run: addDraftToNotificationsTable},
 }

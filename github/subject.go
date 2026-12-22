@@ -21,6 +21,7 @@ type Subject struct {
 	Author *User
 	State  string
 	Merged bool
+	Draft  bool
 }
 
 type subjectUser struct {
@@ -35,6 +36,7 @@ type subjectPayload struct {
 	State    string       `json:"state"`
 	Merged   bool         `json:"merged"`
 	MergedAt *time.Time   `json:"merged_at"`
+	Draft    bool         `json:"draft"`
 }
 
 // Subject requests only the path of subjectURL through the configured client,
@@ -66,6 +68,7 @@ func (c *Client) Subject(ctx context.Context, subjectURL string) (Subject, error
 	subject := Subject{
 		State:  payload.State,
 		Merged: payload.Merged || payload.MergedAt != nil,
+		Draft:  payload.Draft,
 	}
 	if author := cmp.Or(payload.User, payload.Author); author != nil && author.ID != 0 {
 		subject.Author = &User{ID: author.ID, Login: author.Login, AvatarURL: author.AvatarURL}

@@ -11,6 +11,8 @@ interface Props {
     canIgnoreAuthor: boolean;
     onSelect: (checked: boolean, shiftKey: boolean) => void;
     onDone: () => void;
+    canMerge: boolean;
+    onMerge: () => void;
     onIgnoreRepository: () => void;
     onIgnoreAuthor: () => void;
 }
@@ -22,6 +24,8 @@ export default function NotificationRow({
     canIgnoreAuthor,
     onSelect,
     onDone,
+    canMerge,
+    onMerge,
     onIgnoreRepository,
     onIgnoreAuthor,
 }: Props) {
@@ -111,6 +115,8 @@ export default function NotificationRow({
                     notification={notification}
                     canIgnoreAuthor={canIgnoreAuthor}
                     onDone={onDone}
+                    canMerge={canMerge}
+                    onMerge={onMerge}
                     onIgnoreRepository={onIgnoreRepository}
                     onIgnoreAuthor={onIgnoreAuthor}
                 />
