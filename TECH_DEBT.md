@@ -10,20 +10,16 @@ Deliberate shortcuts taken to ship the Gitaway MVP quickly and cleanly.
 
 **Next step:** Add user authentication, per-user encrypted token storage (or OAuth App flow), and policy checks on notification routes before exposing the app beyond localhost.
 
-## 2. Synchronous Sequential Pagination on Every Request
+## 2. Background Sync Trade-offs
 
-- `github.Client.Notifications` fetches every page sequentially (`per_page=50`, via go-github's `ListNotificationsIter`) directly inside the `GET /` HTTP handler.
-- TTFB scales linearly with the number of unread pages (`O(pages)`), and repeated page refreshes burn GitHub REST rate limits.
-- There is no `If-Modified-Since` / `ETag` conditional request handling (`304 Not Modified`), no `X-Poll-Interval` backoff, no retry/rate-limit handling, and no safety cap on total pages fetched.
+- Notification syncing runs in a scheduled background job (`jobs.SyncNotifications`) every minute, with a full sweep at minute 30 of each hour. The HTTP process, a queue worker, and the scheduler must all be running for the inbox to stay current after the first visit.
+- `If-Modified-Since` / `304 Not Modified` is deliberately not used because GitHub's `Last-Modified` on `/notifications` tracks the newest thread's activity rather than read/done removals; instead, a 1-request `per_page=1` head probe checks both the newest thread and `Link: rel="last"` total count. When GitHub omits `rel="last"`, the sync falls back to a full sweep.
+- There is no `X-Poll-Interval` dynamic backoff or configurable page cap on full sweeps.
 
-**Next step:** Move notification fetching into a queued background job on a schedule, persist `Last-Modified` / `ETag` headers, honor `X-Poll-Interval`, and add a configurable page limit.
+## 3. Single-User Notification Persistence
 
-## 3. No Notification Persistence
-
-- Fetched notifications live strictly in request memory; PostgreSQL currently only runs Laravel's default `users`, `sessions`, `cache`, and `jobs` tables.
-- There is no offline viewing, historical record, search, filtering, grouping, or local read/archive/triage state.
-
-**Next step:** Create a `notifications` migration and model, upsert fetched threads by GitHub thread ID, and render `GET /` from PostgreSQL while syncing asynchronously.
+- Unread notifications are persisted in PostgreSQL (`notifications` table) and `GET /` reads directly from the database.
+- The table has no `user_id` column yet (tied to TECH_DEBT #1), and only unread threads are mirrored.
 
 ## 4. Heuristic `subject.url` to `htmlUrl` Mapping
 
@@ -39,12 +35,12 @@ Deliberate shortcuts taken to ship the Gitaway MVP quickly and cleanly.
 
 **Next step:** Externalize secrets for deployed environments, enforce TLS for PostgreSQL connections, and ensure `APP_DEBUG=false` in production.
 
-## 6. No Automated Tests
+## 6. Incomplete GitHub Client Coverage
 
-- Automated tests were explicitly skipped for the MVP; the starter `tests/feature/welcome_test.go` was removed along with the `Welcome` page.
-- There is no coverage yet for `github.Client` pagination (pagination), empty/error responses, `subjectHTMLURL` mapping, or Inertia rendering of `Notifications/Index`.
+- Feature tests cover notification sync, first-visit rendering, and Refresh, using a fake GitHub HTTP server.
+- There is still no dedicated coverage for missing `GITHUB_TOKEN`, GitHub API error responses, or `subjectHTMLURL` mapping.
 
-**Next step:** Add unit tests for `github.Client` using a fake `http.RoundTripper` (multi-page results, missing token, API error) and HTTP feature tests for `GET /`.
+**Next step:** Add focused tests for token/auth failures and `subjectHTMLURL` mapping.
 
 ## 7. Hand-written Tracing Transport for go-github
 

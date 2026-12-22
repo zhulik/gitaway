@@ -1,5 +1,4 @@
-import { router } from '@inertiajs/react';
-import { useState } from 'react';
+import { Form, usePoll } from '@inertiajs/react';
 
 interface Notification {
     id: string;
@@ -17,6 +16,7 @@ interface Notification {
 
 interface Props {
     notifications: Notification[];
+    syncedAt?: string | null;
 }
 
 const REASON_LABELS: Record<string, string> = {
@@ -122,16 +122,8 @@ function formatRelativeTime(iso: string): string {
     return new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric' }).format(date);
 }
 
-export default function Index({ notifications }: Props) {
-    const [refreshing, setRefreshing] = useState(false);
-
-    function handleRefresh() {
-        router.reload({
-            only: ['notifications'],
-            onStart: () => setRefreshing(true),
-            onFinish: () => setRefreshing(false),
-        });
-    }
+export default function Index({ notifications, syncedAt }: Props) {
+    usePoll(30_000);
 
     return (
         <div className="min-h-screen bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
@@ -143,18 +135,24 @@ export default function Index({ notifications }: Props) {
                             <span className="inline-flex items-center rounded-full bg-zinc-900 px-2.5 py-0.5 text-xs font-medium text-white dark:bg-zinc-100 dark:text-zinc-900">
                                 {notifications.length} unread
                             </span>
+                            <span className="text-xs text-zinc-400 dark:text-zinc-500">
+                                {syncedAt ? `Synced ${formatRelativeTime(syncedAt)}` : 'Waiting for first sync…'}
+                            </span>
                         </div>
                         <p className="text-sm text-zinc-500 dark:text-zinc-400">Unread GitHub notifications</p>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={handleRefresh}
-                        disabled={refreshing}
-                        className="inline-flex items-center gap-2 rounded-md border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 shadow-xs transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
-                    >
-                        {refreshing ? 'Refreshing...' : 'Refresh'}
-                    </button>
+                    <Form action="/notifications/sync" method="post">
+                        {({ processing }) => (
+                            <button
+                                type="submit"
+                                disabled={processing}
+                                className="inline-flex items-center gap-2 rounded-md border border-zinc-300 bg-white px-3.5 py-2 text-sm font-medium text-zinc-700 shadow-xs transition hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800"
+                            >
+                                {processing ? 'Refreshing...' : 'Refresh'}
+                            </button>
+                        )}
+                    </Form>
                 </header>
 
                 {notifications.length === 0 ? (

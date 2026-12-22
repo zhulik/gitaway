@@ -3,13 +3,34 @@ package notifications
 import (
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
-	"app/services"
+	"app/actions"
+	"app/models"
 )
 
 func Index(r *web.Request) *web.Response {
-	items, err := services.From(r).GitHub.Notifications(r)
+	syncedAt, err := actions.SyncedAt(r)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	if syncedAt == nil {
+		if err := actions.SyncNotifications(r, false); err != nil {
+			return web.Fail(err)
+		}
+
+		syncedAt, err = actions.SyncedAt(r)
+		if err != nil {
+			return web.Fail(err)
+		}
+	}
+
+	items, err := model.Query[models.Notification]().
+		OrderByDesc("github_updated_at").
+		OrderByDesc("id").
+		Get(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -18,5 +39,6 @@ func Index(r *web.Request) *web.Response {
 
 	return inertia.Render("Notifications/Index", inertia.Props{
 		"notifications": items,
+		"syncedAt":      syncedAt,
 	})
 }

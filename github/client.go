@@ -26,47 +26,98 @@ type Notification struct {
 }
 
 type Client struct {
-	token string
-	api   *gh.Client
-	err   error
+	token   string
+	baseURL string
+	api     *gh.Client
+	err     error
 }
 
-func NewClient(token string) *Client {
+type Option func(*Client)
+
+func WithBaseURL(url string) Option {
+	return func(c *Client) {
+		c.baseURL = url
+	}
+}
+
+func NewClient(token string, opts ...Option) *Client {
 	c := &Client{token: token}
+	for _, opt := range opts {
+		opt(c)
+	}
 	if strings.TrimSpace(token) == "" {
 		return c
 	}
 
-	c.api, c.err = gh.NewClient(
+	ghOpts := []gh.ClientOptionsFunc{
 		gh.WithAuthToken(token),
 		gh.WithTransport(tracingTransport{next: http.DefaultTransport}),
-		gh.WithTimeout(30*time.Second),
-	)
+		gh.WithTimeout(30 * time.Second),
+	}
+	if c.baseURL != "" {
+		base := strings.TrimRight(c.baseURL, "/") + "/"
+		ghOpts = append(ghOpts, gh.WithURLs(&base, &base))
+	}
+
+	c.api, c.err = gh.NewClient(ghOpts...)
 
 	return c
 }
 
-func (c *Client) Notifications(ctx context.Context) ([]Notification, error) {
-	if c.api == nil {
-		if c.err != nil {
-			return nil, fmt.Errorf("github: %w", c.err)
-		}
+func (c *Client) ready() error {
+	if c.api != nil {
+		return nil
+	}
+	if c.err != nil {
+		return fmt.Errorf("github: %w", c.err)
+	}
+	return errors.New("github: GITHUB_TOKEN is not set in .env")
+}
 
-		return nil, errors.New("github: GITHUB_TOKEN is not set in .env")
+func (c *Client) NotificationsPage(ctx context.Context, page int) ([]Notification, bool, error) {
+	if err := c.ready(); err != nil {
+		return nil, false, err
 	}
 
-	all := []Notification{}
-	opts := &gh.NotificationListOptions{ListOptions: gh.ListOptions{PerPage: 50}}
-
-	for item, err := range c.api.Activity.ListNotificationsIter(ctx, opts) {
-		if err != nil {
-			return nil, fmt.Errorf("github: fetch notifications: %w", err)
-		}
-
-		all = append(all, toNotification(item))
+	opts := &gh.NotificationListOptions{ListOptions: gh.ListOptions{Page: page, PerPage: 50}}
+	items, resp, err := c.api.Activity.ListNotifications(ctx, opts)
+	if err != nil {
+		return nil, false, fmt.Errorf("github: fetch notifications page %d: %w", page, err)
 	}
 
-	return all, nil
+	out := make([]Notification, len(items))
+	for i, item := range items {
+		out[i] = toNotification(item)
+	}
+
+	hasNext := resp != nil && resp.NextPage != 0
+	return out, hasNext, nil
+}
+
+func (c *Client) NotificationsHead(ctx context.Context) (int, bool, *Notification, error) {
+	if err := c.ready(); err != nil {
+		return 0, false, nil, err
+	}
+
+	opts := &gh.NotificationListOptions{ListOptions: gh.ListOptions{Page: 1, PerPage: 1}}
+	items, resp, err := c.api.Activity.ListNotifications(ctx, opts)
+	if err != nil {
+		return 0, false, nil, fmt.Errorf("github: fetch notifications head: %w", err)
+	}
+
+	if len(items) == 0 {
+		return 0, true, nil, nil
+	}
+
+	newest := toNotification(items[0])
+	if resp != nil && resp.LastPage > 0 {
+		return resp.LastPage, true, &newest, nil
+	}
+	if resp == nil || resp.NextPage == 0 {
+		return len(items), true, &newest, nil
+	}
+
+	return 0, false, &newest, nil
 }
 
 func toNotification(item *gh.Notification) Notification {
