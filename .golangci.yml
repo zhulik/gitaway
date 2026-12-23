@@ -9,7 +9,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - gosec
         - govet
         - ireturn
         - maintidx
