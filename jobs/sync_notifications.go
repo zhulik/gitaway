@@ -86,7 +86,7 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 	if full && !record.Full {
 		record.Full = true
 
-		err := saveSync(ctx, record)
+		err = saveSync(ctx, record)
 		if err != nil {
 			return err
 		}
@@ -104,7 +104,7 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 	}
 
 	if syncErr == nil && s.shouldCleanup(j.Refresh, scheduledFull) {
-		err := s.cleanup(ctx)
+		err = s.cleanup(ctx)
 		if err != nil {
 			syncErr = err
 		}
@@ -281,9 +281,9 @@ func (s *syncer) fetch(ctx context.Context, full bool) error {
 	}
 
 	if !matches {
-		reachedEnd, err := s.catchUp(ctx)
-		if err != nil {
-			return err
+		reachedEnd, catchUpErr := s.catchUp(ctx)
+		if catchUpErr != nil {
+			return catchUpErr
 		}
 
 		if reachedEnd {

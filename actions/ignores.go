@@ -91,7 +91,7 @@ func IgnoreAuthor(ctx context.Context, notificationID string) error {
 	now := date.Now(ctx)
 
 	err = db.Transaction(ctx, func(ctx context.Context) error {
-		_, err := db.Table("ignored_authors").InsertOrIgnore(ctx, db.Values{
+		_, err = db.Table("ignored_authors").InsertOrIgnore(ctx, db.Values{
 			"github_id":  *notification.AuthorID,
 			"login":      *notification.AuthorLogin,
 			"avatar_url": notification.AuthorAvatarURL,

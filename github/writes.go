@@ -37,7 +37,7 @@ func (c *Client) MarkThreadDone(ctx context.Context, id string) error {
 	}
 
 	err = c.write(ctx, func() error {
-		_, err := c.api.Activity.MarkThreadDone(ctx, id)
+		_, err = c.api.Activity.MarkThreadDone(ctx, id)
 		if err != nil {
 			return fmt.Errorf("github: mark thread %s done: %w", id, err)
 		}
@@ -60,7 +60,7 @@ func (c *Client) IgnoreRepository(ctx context.Context, fullName string) error {
 	}
 
 	err = c.write(ctx, func() error {
-		_, _, err := c.api.Activity.SetRepositorySubscription(ctx, owner, repo, &gh.Subscription{Ignored: new(true)})
+		_, _, err = c.api.Activity.SetRepositorySubscription(ctx, owner, repo, &gh.Subscription{Ignored: new(true)})
 		if err != nil {
 			return fmt.Errorf("github: ignore %s: %w", fullName, err)
 		}

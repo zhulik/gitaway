@@ -9,7 +9,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - govet
         - ireturn
         - maintidx
         - mnd
@@ -32,6 +31,8 @@ linters:
                     rules: '${config-path}/ruleguard.go'
         govet:
             enable-all: true
+            disable:
+                - fieldalignment
         revive:
             enable-all-rules: true
             rules:

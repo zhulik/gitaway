@@ -13,8 +13,6 @@ import (
 )
 
 func TestSyncNotifications(t *testing.T) {
-	base := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
-
 	t.Run("first sync stores all pages and second sync costs 1 request", func(t *testing.T) {
 		client := tests.New(t)
 		gh := &fakeGitHub{threads: makeThreads(120, base)}

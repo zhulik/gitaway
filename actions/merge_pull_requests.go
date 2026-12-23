@@ -114,7 +114,7 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 			return false, mergeFailed(notification, errNotOpen)
 		}
 
-		err := gh.MergePullRequest(ctx, *notification.SubjectURL)
+		err = gh.MergePullRequest(ctx, *notification.SubjectURL)
 		if err != nil && !errors.Is(err, github.ErrAlreadyMerged) {
 			return false, mergeFailed(notification, err)
 		}

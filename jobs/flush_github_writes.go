@@ -111,7 +111,7 @@ func (f *flusher) pushDone(ctx context.Context, notification models.Notification
 
 	err := f.gh.MarkThreadDone(ctx, notification.ID)
 	if err == nil {
-		_, err := pending.Delete(ctx)
+		_, err = pending.Delete(ctx)
 		if err != nil {
 			return fmt.Errorf("delete dismissed notification %s: %w", notification.ID, err)
 		}
@@ -132,7 +132,7 @@ func (f *flusher) pushDone(ctx context.Context, notification models.Notification
 	)
 
 	if notification.DoneAttempts+1 < maxDoneAttempts {
-		_, err := pending.Increment(ctx, "done_attempts", 1)
+		_, err = pending.Increment(ctx, "done_attempts", 1)
 		if err != nil {
 			return fmt.Errorf("increment done attempts for %s: %w", notification.ID, err)
 		}

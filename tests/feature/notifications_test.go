@@ -63,7 +63,6 @@ func TestNotificationsIndexHidesDismissedAndUntriagedRows(t *testing.T) {
 
 func TestNotificationsRefreshSyncsFromGitHub(t *testing.T) {
 	client := tests.New(t)
-	base := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 	gh := &fakeGitHub{threads: makeThreads(1, base)}
 	useGitHub(t, client, gh)
 
@@ -86,7 +85,6 @@ func TestNotificationsRefreshSyncsFromGitHub(t *testing.T) {
 
 func TestNotificationsIndexListsSidebarRepositoriesByCount(t *testing.T) {
 	client := tests.New(t)
-	base := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 
 	client.Create(factories.Notification, inboxNotification("1", "zeta/tools", "Zeta one", base))
 	client.Create(factories.Notification, inboxNotification("2", "acme/api", "API one", base.Add(time.Minute)))
@@ -113,7 +111,6 @@ func TestNotificationsIndexListsSidebarRepositoriesByCount(t *testing.T) {
 
 func TestNotificationsRepositoryPathFiltersTheList(t *testing.T) {
 	client := tests.New(t)
-	base := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 
 	client.Create(factories.Notification, inboxNotification("1", "acme/app", "App issue", base))
 	api := client.Create(factories.Notification, inboxNotification("2", "acme/api", "API issue", base.Add(time.Minute)))
@@ -153,7 +150,6 @@ func TestNotificationsRepositoriesIndexIsMissing(t *testing.T) {
 
 func TestNotificationsSortReordersTheSidebar(t *testing.T) {
 	client := tests.New(t)
-	base := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 
 	older := client.Create(factories.Notification, inboxNotification("1", "zeta/tools", "Older zeta", base))
 	newer := client.Create(factories.Notification, inboxNotification("2", "acme/api", "Newer api", base.Add(time.Hour)))
@@ -215,7 +211,6 @@ func TestNotificationsSidebarIgnoresDismissedAndUntriagedRows(t *testing.T) {
 
 func TestNotificationsRefreshKeepsTheFilteredURL(t *testing.T) {
 	client := tests.New(t)
-	base := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
 	gh := &fakeGitHub{threads: makeThreads(1, base)}
 	useGitHub(t, client, gh)
 
