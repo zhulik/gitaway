@@ -56,6 +56,8 @@ These match the lists in [AGENTS.md](../AGENTS.md) and the mise tasks a develope
 - Run migrations: `mise run migrate`
 - Run the five local processes: `mise run dev`
 - Build frontend assets through mise: `mise run build`
+- Lint Go through mise: `mise run go:lint` / `mise run go:lint-fix`
+- Typecheck and lint/format frontend through mise: `mise run npm:check`
 - Lint, typecheck, and check: `mise run check`
 
 Tests need PostgreSQL (`mise run db:up`).

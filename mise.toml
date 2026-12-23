@@ -24,6 +24,18 @@ run = "npm run build"
 description = "Run dev server, queue worker, scheduler, Reverb, and Vite"
 run = "npm run dev"
 
+[tasks."go:lint"]
+description = "Run golangci-lint"
+run = "golangci-lint run ./..."
+
+[tasks."go:lint-fix"]
+description = "Run golangci-lint with --fix"
+run = "golangci-lint run --fix ./..."
+
+[tasks."npm:check"]
+description = "Run TypeScript check and Vite Plus lint/format check"
+run = "npm run types:check && npm run check"
+
 [tasks.check]
 description = "Run golangci-lint, TypeScript check, and Vite Plus lint/format check"
-run = "golangci-lint run ./... && npm run types:check && npm run check"
+depends = ["go:lint", "npm:check"]
