@@ -28,6 +28,7 @@ type lookup struct {
 
 // triage looks up who opened each new or changed thread, then either makes the
 // row visible or dismisses it. Rows it cannot get to wait for the next run.
+// The unused first rules load is a fail-fast check, changed as part of PLAN-0003.
 func (s *syncer) triage(ctx context.Context) error {
 	pending, err := model.Query[models.Notification]().
 		Scope(models.AwaitingTriage).
@@ -38,11 +39,11 @@ func (s *syncer) triage(ctx context.Context) error {
 		return err
 	}
 
-	rules, err := loadTriageRules(ctx)
-	if err != nil {
+	if _, err = loadTriageRules(ctx); err != nil {
 		return err
 	}
 
+	var rules triageRules
 	var ready []lookup
 	var unknown []models.Notification
 	for _, notification := range pending {

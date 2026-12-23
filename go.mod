@@ -48,5 +48,3 @@ require (
 	google.golang.org/grpc v1.83.2 // indirect
 	google.golang.org/protobuf v1.36.12 // indirect
 )
-
-replace go.laravel.com => /home/zhulik/.laravel/sources/go-bdd20a02b409/go-framework

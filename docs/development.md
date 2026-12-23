@@ -12,6 +12,8 @@ Gitaway is a personal, single-user instance. There is no login page. Keep it on 
 
 Merging pull requests needs `repo` (or equivalent repository write access); without it GitHub refuses the merge. Without the `repo` scope, threads in private repositories are shown without an author, and merged pull requests there are never cleared.
 
+The app depends on the published `go.laravel.com` module. `mise install` installs Go, Node, `golangci-lint`, and the Laravel CLI.
+
 ## First-time setup
 
 ```sh
@@ -44,7 +46,7 @@ These match the lists in [AGENTS.md](../AGENTS.md) and the mise tasks a develope
 
 - Run tests: `go test ./...` (filter by name, e.g. `go test ./tests/feature -run Posts`)
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
-- Vet Go: `go vet ./...`
+- Lint Go: `golangci-lint run ./...`
 - Format Go: `gofmt -w .`
 - Typecheck frontend: `npm run types:check`
 - Lint/format frontend: `npm run check` / `npm run check:fix`
@@ -54,9 +56,33 @@ These match the lists in [AGENTS.md](../AGENTS.md) and the mise tasks a develope
 - Run migrations: `mise run migrate`
 - Run the five local processes: `mise run dev`
 - Build frontend assets through mise: `mise run build`
-- Vet, typecheck, and lint: `mise run check`
+- Lint, typecheck, and check: `mise run check`
 
-Tests need the built assets, so run `npm run build` first.
+Tests need PostgreSQL (`mise run db:up`).
+
+## Docker
+
+Build the image:
+
+```sh
+docker build -t gitaway .
+```
+
+The image starts the HTTP server by default:
+
+```sh
+docker run --rm -p 8000:8000 --env-file .env gitaway
+```
+
+Queue workers, the scheduler, and Reverb are other commands of the same binary. Run each in its own container:
+
+```sh
+docker run --rm --env-file .env gitaway queue:work
+docker run --rm --env-file .env gitaway schedule:work
+docker run --rm --env-file .env gitaway reverb:start
+```
+
+PostgreSQL stays outside the image. Point `DATABASE_URL` at that database.
 
 ## Optional Basic Auth
 

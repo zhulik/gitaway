@@ -1,7 +1,7 @@
 [tools]
 go = "1.27.5"
 node = "24.19.0"
-rust = "stable"
+golangci-lint = "2.16.0"
 "github:laravel/cli" = "v0.2.7"
 
 [tasks."db:up"]
@@ -25,5 +25,5 @@ description = "Run dev server, queue worker, scheduler, Reverb, and Vite"
 run = "npm run dev"
 
 [tasks.check]
-description = "Run Go vet, TypeScript check, and Vite Plus lint/format check"
-run = "go vet ./... && npm run types:check && npm run check"
+description = "Run golangci-lint, TypeScript check, and Vite Plus lint/format check"
+run = "golangci-lint run ./... && npm run types:check && npm run check"
