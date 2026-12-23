@@ -12,6 +12,12 @@ import (
 	"app/services"
 )
 
+var (
+	errNotificationNotFound = errors.New("notification not found")
+	errNotMergeable         = errors.New("pull request is not mergeable")
+	errNotOpen              = errors.New("pull request is no longer open or is a draft")
+)
+
 // MergeError names the pull request GitHub or the stored row refused, so the
 // handler can flash which merge stopped. Was implemented as part of PLAN-0001.
 type MergeError struct {
@@ -53,11 +59,11 @@ func MergePullRequests(ctx context.Context, notificationIDs []string) error {
 	for _, id := range notificationIDs {
 		notification, ok := byID[id]
 		if !ok {
-			return &MergeError{Title: "Pull request", Repository: "unknown", Err: errors.New("notification not found")}
+			return &MergeError{Title: "Pull request", Repository: "unknown", Err: errNotificationNotFound}
 		}
 
 		if !mergeable(notification) {
-			return mergeFailed(notification, errors.New("pull request is not mergeable"))
+			return mergeFailed(notification, errNotMergeable)
 		}
 
 		if seen[*notification.SubjectURL] {
@@ -105,7 +111,7 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 
 	if !subject.Merged {
 		if subject.State != models.StateOpen || subject.Draft {
-			return false, mergeFailed(notification, errors.New("pull request is no longer open or is a draft"))
+			return false, mergeFailed(notification, errNotOpen)
 		}
 
 		err := gh.MergePullRequest(ctx, *notification.SubjectURL)

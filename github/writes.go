@@ -2,12 +2,16 @@ package github
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	gh "github.com/google/go-github/v93/github"
 )
+
+// ErrNotRepositoryName means a repository full name is not owner/name.
+var ErrNotRepositoryName = errors.New("github: not an owner/name repository")
 
 // ThreadUnread reports whether the thread has activity the user hasn't seen.
 func (c *Client) ThreadUnread(ctx context.Context, id string) (bool, error) {
@@ -78,7 +82,7 @@ func (c *Client) repository(fullName string) (string, string, error) {
 
 	owner, repo, ok := strings.Cut(fullName, "/")
 	if !ok || owner == "" || repo == "" {
-		return "", "", fmt.Errorf("github: %q is not an owner/name repository", fullName)
+		return "", "", fmt.Errorf("%w: %q", ErrNotRepositoryName, fullName)
 	}
 
 	return owner, repo, nil

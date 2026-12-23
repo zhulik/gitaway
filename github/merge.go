@@ -21,6 +21,10 @@ var ErrAlreadyMerged = errors.New("github: pull request already merged")
 // implemented as part of PLAN-0001.
 var ErrNotMerged = errors.New("github: pull request was not merged")
 
+// ErrNotPullRequestURL means the stored subject URL is not a GitHub pull
+// request API URL.
+var ErrNotPullRequestURL = errors.New("github: not a pull request URL")
+
 type mergeRequest struct {
 	Method string `json:"merge_method"`
 }
@@ -76,12 +80,12 @@ func pullRequestPath(subjectURL string) (string, error) {
 
 	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
 	if len(parts) != 5 || parts[0] != "repos" || parts[3] != "pulls" {
-		return "", fmt.Errorf("github: %q is not a pull request URL", subjectURL)
+		return "", fmt.Errorf("%w: %q", ErrNotPullRequestURL, subjectURL)
 	}
 
 	_, err = strconv.Atoi(parts[4])
 	if err != nil {
-		return "", fmt.Errorf("github: %q is not a pull request URL", subjectURL)
+		return "", fmt.Errorf("%w: %q", ErrNotPullRequestURL, subjectURL)
 	}
 
 	return strings.TrimLeft(parsed.EscapedPath(), "/"), nil

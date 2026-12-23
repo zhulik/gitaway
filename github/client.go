@@ -12,6 +12,9 @@ import (
 	gh "github.com/google/go-github/v93/github"
 )
 
+// ErrTokenNotSet means the GitHub client has no GITHUB_TOKEN.
+var ErrTokenNotSet = errors.New("github: GITHUB_TOKEN is not set in .env")
+
 // Notification is one GitHub notification thread as the API returns it.
 type Notification struct {
 	UpdatedAt      time.Time `json:"updatedAt"`
@@ -101,7 +104,7 @@ func (c *Client) ready() error {
 		return fmt.Errorf("github: %w", c.err)
 	}
 
-	return errors.New("github: GITHUB_TOKEN is not set in .env")
+	return ErrTokenNotSet
 }
 
 // Viewer returns the GitHub account the token belongs to.

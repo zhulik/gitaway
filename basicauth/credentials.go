@@ -12,6 +12,12 @@ import (
 	"app/services"
 )
 
+// ErrUsernameNotSet means BASIC_AUTH_PASSWORD is set and BASIC_AUTH_USERNAME is empty.
+var ErrUsernameNotSet = errors.New("BASIC_AUTH_USERNAME is not set")
+
+// ErrPasswordNotSet means BASIC_AUTH_USERNAME is set and BASIC_AUTH_PASSWORD is empty.
+var ErrPasswordNotSet = errors.New("BASIC_AUTH_PASSWORD is not set")
+
 // Credentials are the optional HTTP Basic Auth username and password.
 type Credentials struct {
 	Username string
@@ -36,11 +42,11 @@ func (c Credentials) Enabled() bool {
 func Check(env *config.Env) error {
 	creds := Load(env)
 	if creds.Username == "" && creds.Password != "" {
-		return errors.New("BASIC_AUTH_USERNAME is not set")
+		return ErrUsernameNotSet
 	}
 
 	if creds.Password == "" && creds.Username != "" {
-		return errors.New("BASIC_AUTH_PASSWORD is not set")
+		return ErrPasswordNotSet
 	}
 
 	return nil
