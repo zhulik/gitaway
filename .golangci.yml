@@ -8,7 +8,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - funcorder
         - funlen
         - gochecknoglobals
         - gocognit

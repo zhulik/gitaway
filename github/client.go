@@ -95,18 +95,6 @@ func NewClient(token string, opts ...Option) *Client {
 	return c
 }
 
-func (c *Client) ready() error {
-	if c.api != nil {
-		return nil
-	}
-
-	if c.err != nil {
-		return fmt.Errorf("github: %w", c.err)
-	}
-
-	return ErrTokenNotSet
-}
-
 // Viewer returns the GitHub account the token belongs to.
 func (c *Client) Viewer(ctx context.Context) (User, error) {
 	err := c.ready()
@@ -206,6 +194,18 @@ func (c *Client) NotificationsHead(ctx context.Context) (int, bool, *Notificatio
 	}
 
 	return 0, false, &newest, nil
+}
+
+func (c *Client) ready() error {
+	if c.api != nil {
+		return nil
+	}
+
+	if c.err != nil {
+		return fmt.Errorf("github: %w", c.err)
+	}
+
+	return ErrTokenNotSet
 }
 
 func toNotification(item *gh.Notification) Notification {

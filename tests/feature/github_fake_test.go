@@ -77,21 +77,6 @@ func useGitHub(t *testing.T, client *laraveltest.Client, gh *fakeGitHub) {
 	services.From(client.Context()).GitHub = github.NewClient("tok", github.WithBaseURL(srv.URL), github.WithWritePause(0))
 }
 
-func (f *fakeGitHub) called(prefix string) int {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-
-	count := 0
-
-	for _, call := range f.calls {
-		if strings.HasPrefix(call, prefix) {
-			count++
-		}
-	}
-
-	return count
-}
-
 func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 
@@ -125,6 +110,21 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		f.subject(w, r.URL.Path)
 	}
+}
+
+func (f *fakeGitHub) called(prefix string) int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+
+	count := 0
+
+	for _, call := range f.calls {
+		if strings.HasPrefix(call, prefix) {
+			count++
+		}
+	}
+
+	return count
 }
 
 func (f *fakeGitHub) thread(w http.ResponseWriter, id string) {
