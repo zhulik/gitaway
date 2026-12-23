@@ -9,7 +9,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - goconst
         - gosec
         - govet
         - ireturn
@@ -172,6 +171,9 @@ linters:
                   - cyclop
                   - funlen
                   - gocognit
+            - path: tests/
+              linters:
+                  - goconst
 issues:
     max-issues-per-linter: 0
     max-same-issues: 0
