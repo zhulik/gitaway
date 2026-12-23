@@ -216,7 +216,7 @@ func reverbKernel(t *testing.T, client *laraveltest.Client) http.Handler {
 func assertReverb(t *testing.T, handler http.Handler, path, authorization string, cookie *http.Cookie, want int) {
 	t.Helper()
 
-	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, http.NoBody)
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
