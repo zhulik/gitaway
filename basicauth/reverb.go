@@ -10,6 +10,7 @@ import (
 // Reverb allows a WebSocket upgrade when the signed cookie or Basic Auth is present.
 type Reverb struct{}
 
+// Handle allows the upgrade when the signed cookie or Basic Auth is present.
 func (Reverb) Handle(r *web.Request, next web.Next) *web.Response {
 	creds := credentials(r)
 	if !creds.Enabled() {

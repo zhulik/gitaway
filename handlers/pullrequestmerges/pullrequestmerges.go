@@ -14,10 +14,13 @@ import (
 	"app/actions"
 )
 
+// NewPullRequestMerges is the request body that merges the pull requests named
+// by the given notifications.
 type NewPullRequestMerges struct {
 	NotificationIDs []string `json:"notificationIds"`
 }
 
+// Rules requires between one and 5000 notification IDs.
 func (f *NewPullRequestMerges) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.NotificationIDs, rule.Required, rule.Max(5000), rule.Each(rule.Required)),

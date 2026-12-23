@@ -21,10 +21,14 @@ type DismissFinishedPullRequests struct {
 	Closed bool
 }
 
+// JobOptions times the job out at five minutes and treats overlapping runs as
+// the same job for ten minutes.
 func (DismissFinishedPullRequests) JobOptions() queue.Options {
 	return queue.Options{Timeout: 5 * time.Minute, UniqueFor: 10 * time.Minute}
 }
 
+// UniqueID distinguishes jobs by the merged and closed rules that were on at
+// dispatch.
 func (j DismissFinishedPullRequests) UniqueID() string {
 	return fmt.Sprintf("merged:%t,closed:%t", j.Merged, j.Closed)
 }

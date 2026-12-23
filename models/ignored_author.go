@@ -6,6 +6,7 @@ import (
 	"go.laravel.com/model"
 )
 
+// IgnoredAuthor is a GitHub account whose threads stay out of the inbox.
 type IgnoredAuthor struct {
 	model.Model
 

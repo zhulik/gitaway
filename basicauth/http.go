@@ -9,6 +9,8 @@ import (
 // HTTP requires Basic Auth on every request the kernel routes.
 type HTTP struct{}
 
+// Handle rejects a request that lacks valid Basic Auth and, on success, issues
+// the signed cookie Reverb later accepts.
 func (HTTP) Handle(r *web.Request, next web.Next) *web.Response {
 	creds := credentials(r)
 	if !creds.Enabled() {

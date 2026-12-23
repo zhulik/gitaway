@@ -9,6 +9,7 @@ import (
 	"app/models"
 )
 
+// NotificationSync builds a succeeded incremental sync for tests and seeders.
 var NotificationSync = factory.New(func(fake *factory.Faker) models.NotificationSync {
 	started := fake.Past(24 * time.Hour)
 	finished := started.Add(2 * time.Second)

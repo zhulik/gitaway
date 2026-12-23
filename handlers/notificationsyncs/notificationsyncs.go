@@ -38,6 +38,7 @@ type syncDetail struct {
 	Details models.NotificationSyncDetails `json:"details"`
 }
 
+// Index renders the paginated sync history.
 func Index(r *web.Request) *web.Response {
 	head.Merge(r, head.Head{Title: "Syncs"})
 
@@ -59,6 +60,7 @@ func Index(r *web.Request) *web.Response {
 	})
 }
 
+// Show renders one sync and the notification IDs it changed.
 func Show(r *web.Request) *web.Response {
 	sync, err := model.FromRoute[models.NotificationSync](r)
 	if err != nil {
@@ -82,6 +84,7 @@ func Show(r *web.Request) *web.Response {
 	})
 }
 
+// Store runs a refresh sync from GitHub and returns to the previous page.
 func Store(r *web.Request) *web.Response {
 	if err := queue.DispatchSync(r, jobs.SyncNotifications{Refresh: true}); err != nil {
 		return web.Fail(err)

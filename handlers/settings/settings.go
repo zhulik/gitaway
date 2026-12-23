@@ -11,12 +11,14 @@ import (
 	"app/models"
 )
 
+// UpdatedSettings is the request body that saves the cleanup rules.
 type UpdatedSettings struct {
 	DismissMergedPullRequests bool `json:"dismissMergedPullRequests"`
 	DismissClosedPullRequests bool `json:"dismissClosedPullRequests"`
 	DismissReadNotifications  bool `json:"dismissReadNotifications"`
 }
 
+// Edit renders the settings page and the ignored author list.
 func Edit(r *web.Request) *web.Response {
 	settings, err := models.CurrentSettings(r)
 	if err != nil {
@@ -36,6 +38,7 @@ func Edit(r *web.Request) *web.Response {
 	})
 }
 
+// Update saves the cleanup rules and queues cleanup when a rule is turned on.
 func Update(r *web.Request) *web.Response {
 	form, err := r.Bind[UpdatedSettings]()
 	if err != nil {

@@ -8,6 +8,7 @@ import (
 	"app/models"
 )
 
+// Notification builds a triaged inbox notification for tests and seeders.
 var Notification = factory.New(func(fake *factory.Faker) models.Notification {
 	updatedAt := fake.Past(7 * 24 * time.Hour)
 

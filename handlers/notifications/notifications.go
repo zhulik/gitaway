@@ -24,16 +24,19 @@ const (
 	defaultDir  = "desc"
 )
 
+// DismissedNotifications is the request body that marks inbox rows as done.
 type DismissedNotifications struct {
 	IDs []string `json:"ids"`
 }
 
+// Rules requires between one and 5000 notification IDs.
 func (f *DismissedNotifications) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.IDs, rule.Required, rule.Max(5000), rule.Each(rule.Required)),
 	)
 }
 
+// InboxQuery is the sort and direction of the repository sidebar.
 type InboxQuery struct {
 	Sort string `json:"sort"`
 	Dir  string `json:"dir"`
@@ -46,6 +49,7 @@ type repositorySummary struct {
 	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
+// Index renders the inbox, optionally filtered to one repository.
 func Index(r *web.Request) *web.Response {
 	viewerID, err := actions.CachedViewerID(r)
 	if err != nil {
@@ -94,6 +98,7 @@ func Index(r *web.Request) *web.Response {
 	})
 }
 
+// Destroy marks the given notifications as done.
 func Destroy(r *web.Request) *web.Response {
 	form, err := r.Validate[DismissedNotifications]()
 	if err != nil {

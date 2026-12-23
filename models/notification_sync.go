@@ -8,11 +8,16 @@ import (
 )
 
 const (
-	SyncRunning   = "running"
+	// SyncRunning is the status of a sync that has started and not finished.
+	SyncRunning = "running"
+	// SyncSucceeded is the status of a sync that finished without error.
 	SyncSucceeded = "succeeded"
-	SyncFailed    = "failed"
+	// SyncFailed is the status of a sync that finished with an error.
+	SyncFailed = "failed"
 )
 
+// NotificationSyncDetails lists the notification IDs a sync imported, updated,
+// removed, dismissed, or marked done.
 type NotificationSyncDetails struct {
 	Imported   []string `json:"imported"`
 	Updated    []string `json:"updated"`
@@ -21,6 +26,7 @@ type NotificationSyncDetails struct {
 	MarkedDone []string `json:"markedDone"`
 }
 
+// EmptySyncDetails returns sync details whose lists are empty rather than nil.
 func EmptySyncDetails() NotificationSyncDetails {
 	return NotificationSyncDetails{
 		Imported:   []string{},
@@ -31,6 +37,7 @@ func EmptySyncDetails() NotificationSyncDetails {
 	}
 }
 
+// NotificationSync is one recorded run of the GitHub notification sync.
 type NotificationSync struct {
 	model.Model
 
@@ -45,14 +52,18 @@ type NotificationSync struct {
 	UpdatedAt  time.Time                        `json:"-"`
 }
 
+// Worked reports whether the sync imported, updated, removed, or dismissed
+// any notifications.
 func (d NotificationSyncDetails) Worked() bool {
 	return len(d.Imported)+len(d.Updated)+len(d.Removed)+len(d.Dismissed) > 0
 }
 
+// Finished matches syncs that have a finished_at timestamp.
 func Finished[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNotNull[T]("finished_at")(q)
 }
 
+// Full matches syncs that swept the whole GitHub inbox.
 func Full[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereEq[T]("full", true)(q)
 }

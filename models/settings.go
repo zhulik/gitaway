@@ -10,6 +10,7 @@ import (
 
 const settingsID = 1
 
+// Settings is the single row of cleanup rules for the inbox.
 type Settings struct {
 	model.Model
 
@@ -21,6 +22,7 @@ type Settings struct {
 	UpdatedAt                 time.Time `json:"-"`
 }
 
+// TableName returns the settings table, which is not the pluralized model name.
 func (Settings) TableName() string {
 	return "settings"
 }

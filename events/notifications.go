@@ -6,8 +6,11 @@ import "go.laravel.com/broadcast"
 // channels reject guests, so these events must not carry notification data.
 var notificationsChannel = broadcast.Public("notifications")
 
+// NotificationsChanged tells inbox pages that the notification list changed.
+// The payload stays empty because the channel is public.
 type NotificationsChanged struct{}
 
+// BroadcastOn sends NotificationsChanged on the public notifications channel.
 func (NotificationsChanged) BroadcastOn() []broadcast.Channel {
 	return []broadcast.Channel{notificationsChannel}
 }
@@ -22,6 +25,7 @@ var syncsChannel = broadcast.Public("syncs")
 // updated, or deleted. The payload stays empty because the channel is public.
 type NotificationSyncsChanged struct{}
 
+// BroadcastOn sends NotificationSyncsChanged on the public syncs channel.
 func (NotificationSyncsChanged) BroadcastOn() []broadcast.Channel {
 	return []broadcast.Channel{syncsChannel}
 }

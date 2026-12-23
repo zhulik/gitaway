@@ -19,8 +19,10 @@ import (
 const githubViewer = "github:viewer"
 
 var (
+	// ErrUnknownAuthor means the notification is gone or has no known author.
 	ErrUnknownAuthor = errors.New("the notification is gone or has no known author")
-	ErrOwnAuthor     = errors.New("you can't ignore yourself")
+	// ErrOwnAuthor means the user tried to ignore their own GitHub account.
+	ErrOwnAuthor = errors.New("you can't ignore yourself")
 )
 
 // IgnoreRepositories makes GitHub stop notifying the user about the

@@ -9,6 +9,7 @@ import (
 	"app/models"
 )
 
+// All lists the seeders that database:seed runs.
 var All = []laravel.Seeder{
 	{Name: "database", Run: database, WithoutEvents: true},
 }

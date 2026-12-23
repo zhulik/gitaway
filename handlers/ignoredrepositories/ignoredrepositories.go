@@ -11,16 +11,20 @@ import (
 	"app/actions"
 )
 
+// NewIgnoredRepositories is the request body that ignores the repositories of
+// the given notifications.
 type NewIgnoredRepositories struct {
 	NotificationIDs []string `json:"notificationIds"`
 }
 
+// Rules requires between one and 5000 notification IDs.
 func (f *NewIgnoredRepositories) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.NotificationIDs, rule.Required, rule.Max(5000), rule.Each(rule.Required)),
 	)
 }
 
+// Store ignores the repositories of the given notifications on GitHub.
 func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[NewIgnoredRepositories]()
 	if err != nil {

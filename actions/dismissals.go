@@ -12,6 +12,8 @@ import (
 	"app/models"
 )
 
+// DismissNotifications marks the given notifications as done and announces the
+// change when any row was hidden.
 func DismissNotifications(ctx context.Context, ids []string) error {
 	dismissed, err := Dismiss(ctx, model.Query[models.Notification]().WhereIn("id", ids))
 	if err != nil || dismissed == 0 {

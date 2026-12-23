@@ -15,14 +15,18 @@ import (
 	"app/models"
 )
 
+// NewIgnoredAuthor is the request body that ignores the author of one
+// notification.
 type NewIgnoredAuthor struct {
 	NotificationID string `json:"notificationId"`
 }
 
+// Rules requires a notification ID.
 func (f *NewIgnoredAuthor) Rules() validation.Rules {
 	return validation.For(f, rule.Field(&f.NotificationID, rule.Required))
 }
 
+// Store ignores the author of the given notification.
 func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[NewIgnoredAuthor]()
 	if err != nil {
@@ -44,6 +48,7 @@ func Store(r *web.Request) *web.Response {
 	return web.Back()
 }
 
+// Destroy stops ignoring the given author.
 func Destroy(r *web.Request) *web.Response {
 	author, err := model.FromRoute[models.IgnoredAuthor](r)
 	if err != nil {

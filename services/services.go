@@ -10,12 +10,14 @@ import (
 	"app/github"
 )
 
+// Services holds the GitHub client and the optional Basic Auth credentials.
 type Services struct {
 	GitHub            *github.Client
 	BasicAuthUsername string
 	BasicAuthPassword string
 }
 
+// New builds the application services from the environment.
 func New(env *config.Env, app *laravel.App) Services {
 	return Services{
 		GitHub:            github.NewClient(env.String("GITHUB_TOKEN")),
@@ -24,6 +26,7 @@ func New(env *config.Env, app *laravel.App) Services {
 	}
 }
 
+// From returns the services stored on the current request or job context.
 func From(ctx context.Context) *Services {
 	return laravel.ServicesOf[*Services](ctx)
 }

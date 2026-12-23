@@ -14,8 +14,12 @@ import (
 
 const readWritesPerRun = 100
 
+// DismissReadNotifications marks read GitHub threads as done when that setting
+// is on.
 type DismissReadNotifications struct{}
 
+// JobOptions times the job out at five minutes and treats overlapping runs as
+// the same job for ten minutes.
 func (DismissReadNotifications) JobOptions() queue.Options {
 	return queue.Options{Timeout: 5 * time.Minute, UniqueFor: 10 * time.Minute}
 }

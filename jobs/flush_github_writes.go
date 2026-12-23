@@ -24,8 +24,10 @@ const (
 	maxDoneAttempts    = 5
 )
 
+// FlushGitHubWrites marks dismissed notifications done on GitHub.
 type FlushGitHubWrites struct{}
 
+// JobOptions times the flush out at 110 seconds.
 func (FlushGitHubWrites) JobOptions() queue.Options {
 	return queue.Options{Timeout: 110 * time.Second}
 }

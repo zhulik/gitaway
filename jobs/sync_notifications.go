@@ -25,10 +25,13 @@ const (
 	syncLockWait          = 50 * time.Second
 )
 
+// SyncNotifications pulls GitHub notifications into the inbox. Refresh forces
+// a full sweep even when a recent sync just finished.
 type SyncNotifications struct {
 	Refresh bool
 }
 
+// JobOptions runs the sync once and times it out at 50 seconds.
 func (SyncNotifications) JobOptions() queue.Options {
 	return queue.Options{
 		Tries:   1,
@@ -36,6 +39,8 @@ func (SyncNotifications) JobOptions() queue.Options {
 	}
 }
 
+// Handle records the sync, waits for the sync lock, and pulls notifications
+// from GitHub.
 func (j SyncNotifications) Handle(ctx context.Context) error {
 	record, err := startSync(ctx, j.Refresh)
 	if err != nil {

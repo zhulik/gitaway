@@ -7,16 +7,24 @@ import (
 )
 
 const (
+	// SubjectPullRequest is GitHub's subject type for a pull request thread.
 	SubjectPullRequest = "PullRequest"
-	SubjectIssue       = "Issue"
-	SubjectCommit      = "Commit"
-	SubjectRelease     = "Release"
+	// SubjectIssue is GitHub's subject type for an issue thread.
+	SubjectIssue = "Issue"
+	// SubjectCommit is GitHub's subject type for a commit thread.
+	SubjectCommit = "Commit"
+	// SubjectRelease is GitHub's subject type for a release thread.
+	SubjectRelease = "Release"
 
-	StateOpen   = "open"
+	// StateOpen is the stored subject state of an open pull request or issue.
+	StateOpen = "open"
+	// StateClosed is the stored subject state of a closed pull request or issue.
 	StateClosed = "closed"
+	// StateMerged is the stored subject state of a merged pull request.
 	StateMerged = "merged"
 )
 
+// Notification is one GitHub notification thread stored for the inbox.
 type Notification struct {
 	model.Model
 
@@ -66,18 +74,22 @@ func (n Notification) IsDirectRequest() bool {
 	}
 }
 
+// Dismissed matches notifications the user has marked as done.
 func Dismissed[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNotNull[T]("dismissed_at")(q)
 }
 
+// NotDismissed matches notifications that have not been marked as done.
 func NotDismissed[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNull[T]("dismissed_at")(q)
 }
 
+// Triaged matches notifications that have been looked up.
 func Triaged[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNotNull[T]("triaged_at")(q)
 }
 
+// NotTriaged matches notifications that still need a lookup.
 func NotTriaged[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNull[T]("triaged_at")(q)
 }
@@ -106,18 +118,22 @@ func ForSubjectURL[T any](subjectURL string) func(*model.Builder[T]) *model.Buil
 	return whereEq[T]("subject_url", subjectURL)
 }
 
+// HasSubjectURL matches notifications that store a GitHub subject URL.
 func HasSubjectURL[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNotNull[T]("subject_url")(q)
 }
 
+// MissingSubjectURL matches notifications that have no stored subject URL.
 func MissingSubjectURL[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNull[T]("subject_url")(q)
 }
 
+// Visible matches notifications that belong in the inbox.
 func Visible[T any](q *model.Builder[T]) *model.Builder[T] {
 	return q.Scope(NotDismissed[T]).Scope(Triaged[T])
 }
 
+// ForRepository matches notifications from one GitHub repository.
 func ForRepository[T any](repository string) func(*model.Builder[T]) *model.Builder[T] {
 	return whereEq[T]("repository", repository)
 }

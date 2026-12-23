@@ -15,6 +15,7 @@ import (
 	"app/handlers/settings"
 )
 
+// Web registers the inbox, sync history, merge, ignore, and settings routes.
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", notifications.Index).Name("notifications.index")
 	route.Get("/repositories/{owner}/{repo}", notifications.Index).Name("notifications.repository")

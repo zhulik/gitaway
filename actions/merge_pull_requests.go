@@ -20,10 +20,12 @@ type MergeError struct {
 	Err        error
 }
 
+// Error names the pull request and the reason the merge failed.
 func (e *MergeError) Error() string {
 	return fmt.Sprintf("%s (%s) could not be merged: %v", e.Title, e.Repository, e.Err)
 }
 
+// Unwrap returns the underlying merge failure.
 func (e *MergeError) Unwrap() error { return e.Err }
 
 // MergePullRequests merges each distinct open pull request in the given

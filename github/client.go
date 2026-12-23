@@ -12,6 +12,7 @@ import (
 	gh "github.com/google/go-github/v93/github"
 )
 
+// Notification is one GitHub notification thread as the API returns it.
 type Notification struct {
 	ID             string    `json:"id"`
 	Reason         string    `json:"reason"`
@@ -27,12 +28,14 @@ type Notification struct {
 	Private        bool      `json:"private"`
 }
 
+// User is a GitHub account identified by ID, login, and avatar.
 type User struct {
 	ID        int64  `json:"id"`
 	Login     string `json:"login"`
 	AvatarURL string `json:"avatarUrl"`
 }
 
+// Client calls the GitHub API with a personal access token.
 type Client struct {
 	token      string
 	baseURL    string
@@ -44,8 +47,10 @@ type Client struct {
 	nextWrite time.Time
 }
 
+// Option configures a Client.
 type Option func(*Client)
 
+// WithBaseURL points the client at a GitHub API base URL, such as a test server.
 func WithBaseURL(url string) Option {
 	return func(c *Client) {
 		c.baseURL = url
@@ -60,6 +65,8 @@ func WithWritePause(pause time.Duration) Option {
 	}
 }
 
+// NewClient builds a GitHub client. An empty token leaves the client unusable
+// until a request reports that GITHUB_TOKEN is not set.
 func NewClient(token string, opts ...Option) *Client {
 	c := &Client{token: token, writePause: time.Second}
 	for _, opt := range opts {
@@ -94,6 +101,7 @@ func (c *Client) ready() error {
 	return errors.New("github: GITHUB_TOKEN is not set in .env")
 }
 
+// Viewer returns the GitHub account the token belongs to.
 func (c *Client) Viewer(ctx context.Context) (User, error) {
 	if err := c.ready(); err != nil {
 		return User{}, err
@@ -107,6 +115,8 @@ func (c *Client) Viewer(ctx context.Context) (User, error) {
 	return User{ID: user.GetID(), Login: user.GetLogin(), AvatarURL: user.GetAvatarURL()}, nil
 }
 
+// NotificationsPage lists one page of unread GitHub notifications and reports
+// whether another page follows.
 func (c *Client) NotificationsPage(ctx context.Context, page int) ([]Notification, bool, error) {
 	if err := c.ready(); err != nil {
 		return nil, false, err
@@ -154,6 +164,8 @@ func (c *Client) InboxPage(ctx context.Context, page int) ([]Notification, bool,
 	return out, resp.NextPage != 0, nil
 }
 
+// NotificationsHead returns the unread notification page count when GitHub
+// reports it, whether that count is known, and the newest unread thread.
 func (c *Client) NotificationsHead(ctx context.Context) (int, bool, *Notification, error) {
 	if err := c.ready(); err != nil {
 		return 0, false, nil, err

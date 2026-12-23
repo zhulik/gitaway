@@ -22,6 +22,7 @@ import (
 	"app/services"
 )
 
+// Options returns the application configuration Laravel runs with.
 func Options() laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
