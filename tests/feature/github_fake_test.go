@@ -369,7 +369,10 @@ func makeThreads(n int, base time.Time) []fakeThread {
 }
 
 func reply(w http.ResponseWriter, body any) {
-	_ = json.NewEncoder(w).Encode(body)
+	err := json.NewEncoder(w).Encode(body)
+	if err != nil {
+		panic(err)
+	}
 }
 
 func orDefault(value, fallback string) string {
