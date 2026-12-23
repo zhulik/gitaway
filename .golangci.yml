@@ -4,10 +4,10 @@ linters:
     disable:
         - depguard
         - exhaustruct
+        - exhaustruct_v5
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - exhaustruct_v5
         - funcorder
         - funlen
         - gochecknoglobals
