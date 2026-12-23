@@ -48,7 +48,7 @@ func Index(r *web.Request) *web.Response {
 			page, err := model.Query[models.NotificationSync]().
 				OrderByDesc("started_at").
 				OrderByDesc("id").
-				Paginate(r, r.Page(syncsPerPage))
+				Paginate(ctx, r.Page(syncsPerPage))
 			if err != nil {
 				return nil, fmt.Errorf("paginate notification syncs: %w", err)
 			}
