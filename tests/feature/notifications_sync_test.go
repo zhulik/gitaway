@@ -100,9 +100,9 @@ func TestSyncNotifications(t *testing.T) {
 		// Remove thread 110 (on page 3).
 		filtered := gh.threads[:0]
 
-		for _, th := range gh.threads {
-			if th.ID != "110" {
-				filtered = append(filtered, th)
+		for _, thread := range gh.threads {
+			if thread.ID != "110" {
+				filtered = append(filtered, thread)
 			}
 		}
 
@@ -150,9 +150,9 @@ func TestSyncNotifications(t *testing.T) {
 
 		client.Attempt(jobs.SyncNotifications{Refresh: true}).AssertFailed()
 
-		n, err := model.Query[models.Notification]().Count(client.Context())
-		if err != nil || n != 60 {
-			t.Fatalf("expected 60 rows preserved on error, got %d (err=%v)", n, err)
+		count, err := model.Query[models.Notification]().Count(client.Context())
+		if err != nil || count != 60 {
+			t.Fatalf("expected 60 rows preserved on error, got %d (err=%v)", count, err)
 		}
 
 		// Empty upstream clears all rows.
@@ -161,9 +161,9 @@ func TestSyncNotifications(t *testing.T) {
 
 		syncNow(t, client, false)
 
-		n, err = model.Query[models.Notification]().Count(client.Context())
-		if err != nil || n != 0 {
-			t.Fatalf("expected 0 rows when upstream empty, got %d (err=%v)", n, err)
+		count, err = model.Query[models.Notification]().Count(client.Context())
+		if err != nil || count != 0 {
+			t.Fatalf("expected 0 rows when upstream empty, got %d (err=%v)", count, err)
 		}
 	})
 
@@ -176,9 +176,9 @@ func TestSyncNotifications(t *testing.T) {
 
 		filtered := gh.threads[:0]
 
-		for _, th := range gh.threads {
-			if th.ID != "110" {
-				filtered = append(filtered, th)
+		for _, thread := range gh.threads {
+			if thread.ID != "110" {
+				filtered = append(filtered, thread)
 			}
 		}
 

@@ -15,13 +15,13 @@ var syncedColumns = []string{
 func toNotificationModels(items []github.Notification) []models.Notification {
 	out := make([]models.Notification, len(items))
 
-	for i, item := range items {
+	for index, item := range items {
 		var subjectURL *string
 		if item.SubjectURL != "" {
 			subjectURL = &item.SubjectURL
 		}
 
-		out[i] = models.Notification{
+		out[index] = models.Notification{
 			ID:              item.ID,
 			Reason:          item.Reason,
 			Unread:          item.Unread,

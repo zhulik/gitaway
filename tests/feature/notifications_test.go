@@ -220,12 +220,12 @@ func TestNotificationsRefreshKeepsTheFilteredURL(t *testing.T) {
 }
 
 func inboxNotification(id, repository, title string, updatedAt time.Time) func(*models.Notification) {
-	return func(n *models.Notification) {
-		n.ID = id
-		n.Repository = repository
-		n.RepositoryURL = "https://github.com/" + repository
-		n.SubjectTitle = title
-		n.GitHubUpdatedAt = updatedAt
-		n.TriagedAt = &updatedAt
+	return func(notification *models.Notification) {
+		notification.ID = id
+		notification.Repository = repository
+		notification.RepositoryURL = "https://github.com/" + repository
+		notification.SubjectTitle = title
+		notification.GitHubUpdatedAt = updatedAt
+		notification.TriagedAt = &updatedAt
 	}
 }

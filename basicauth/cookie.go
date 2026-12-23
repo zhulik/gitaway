@@ -22,14 +22,14 @@ func issueCookie(r *web.Request, creds Credentials) (*http.Cookie, error) {
 	}
 
 	//nolint:gosec // G124 cannot see HttpOnly from cookie.Forever or Secure from r.IsSecure
-	c := cookie.Forever(cookieName, value)
-	c.Path = "/"
-	c.Domain = ""
-	c.SameSite = http.SameSiteLaxMode
-	c.HttpOnly = true
-	c.Secure = r.IsSecure()
+	issued := cookie.Forever(cookieName, value)
+	issued.Path = "/"
+	issued.Domain = ""
+	issued.SameSite = http.SameSiteLaxMode
+	issued.HttpOnly = true
+	issued.Secure = r.IsSecure()
 
-	return c, nil
+	return issued, nil
 }
 
 func cookieValid(r *web.Request, creds Credentials) bool {

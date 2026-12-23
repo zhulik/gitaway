@@ -94,35 +94,35 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 		}
 	}
 
-	s := &syncer{
+	sync := &syncer{
 		gh:      services.From(ctx).GitHub,
 		record:  record,
 		details: record.Details.V,
 	}
 
-	syncErr := s.run(ctx)
-	if syncErr == nil && s.swept && !record.Full {
+	syncErr := sync.run(ctx)
+	if syncErr == nil && sync.swept && !record.Full {
 		record.Full = true
 	}
 
-	if syncErr == nil && (scheduledFull || s.details.Worked() || s.triaged) {
-		err = s.cleanup(ctx)
+	if syncErr == nil && (scheduledFull || sync.details.Worked() || sync.triaged) {
+		err = sync.cleanup(ctx)
 		if err != nil {
 			syncErr = err
 		}
 	}
 
-	markErr := s.markDismissedDone(ctx)
+	markErr := sync.markDismissedDone(ctx)
 	if markErr != nil && syncErr == nil {
 		syncErr = markErr
 	}
 
-	err = s.announce(ctx)
+	err = sync.announce(ctx)
 	if err != nil && syncErr == nil {
 		syncErr = err
 	}
 
-	record.Details = db.NewJSON(s.details)
+	record.Details = db.NewJSON(sync.details)
 	if syncErr != nil {
 		err := finishSync(ctx, record, models.SyncFailed, shortError(syncErr))
 		if err != nil {
@@ -132,7 +132,7 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 		return syncErr
 	}
 
-	if !record.Full && !s.details.Worked() && !s.triaged {
+	if !record.Full && !sync.details.Worked() && !sync.triaged {
 		return discardSync(ctx, record)
 	}
 

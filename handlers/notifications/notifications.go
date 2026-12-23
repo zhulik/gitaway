@@ -164,7 +164,7 @@ func summarizeRepositories(notifications []models.Notification, sort, dir string
 	summaries := make([]repositorySummary, 0)
 
 	for _, notification := range notifications {
-		i, seen := index[notification.Repository]
+		position, seen := index[notification.Repository]
 		if !seen {
 			index[notification.Repository] = len(summaries)
 			summaries = append(summaries, repositorySummary{
@@ -177,14 +177,14 @@ func summarizeRepositories(notifications []models.Notification, sort, dir string
 			continue
 		}
 
-		summaries[i].Count++
-		if notification.GitHubUpdatedAt.After(summaries[i].UpdatedAt) {
-			summaries[i].UpdatedAt = notification.GitHubUpdatedAt
+		summaries[position].Count++
+		if notification.GitHubUpdatedAt.After(summaries[position].UpdatedAt) {
+			summaries[position].UpdatedAt = notification.GitHubUpdatedAt
 		}
 	}
 
-	slices.SortFunc(summaries, func(a, b repositorySummary) int {
-		cmp := compareRepositories(a, b, sort)
+	slices.SortFunc(summaries, func(left, right repositorySummary) int {
+		cmp := compareRepositories(left, right, sort)
 		if dir == "desc" {
 			cmp = -cmp
 		}
@@ -193,19 +193,19 @@ func summarizeRepositories(notifications []models.Notification, sort, dir string
 			return cmp
 		}
 
-		return strings.Compare(a.Repository, b.Repository)
+		return strings.Compare(left.Repository, right.Repository)
 	})
 
 	return summaries
 }
 
-func compareRepositories(a, b repositorySummary, sort string) int {
+func compareRepositories(left, right repositorySummary, sort string) int {
 	switch sort {
 	case "name":
-		return strings.Compare(a.Repository, b.Repository)
+		return strings.Compare(left.Repository, right.Repository)
 	case "updated":
-		return a.UpdatedAt.Compare(b.UpdatedAt)
+		return left.UpdatedAt.Compare(right.UpdatedAt)
 	default:
-		return a.Count - b.Count
+		return left.Count - right.Count
 	}
 }

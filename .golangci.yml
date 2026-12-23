@@ -10,7 +10,6 @@ linters:
         - wsl
         # Enable later, one by one:
         - paralleltest
-        - varnamelen
     settings:
         cyclop:
             max-complexity: 15
@@ -153,6 +152,9 @@ linters:
                 - r *http.Request
                 - gh *github.Client
                 - gh *fakeGitHub
+                - id string
+                - id int
+                - id int64
         wsl_v5:
             allow-first-in-block: true
             allow-whole-block: false

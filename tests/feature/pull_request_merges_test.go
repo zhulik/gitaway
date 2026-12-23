@@ -23,18 +23,18 @@ func pullRequestThreads() []fakeThread {
 }
 
 func siblingPullRequest(id, pull string) func(*models.Notification) {
-	return func(n *models.Notification) {
+	return func(notification *models.Notification) {
 		url := "https://api.github.com/repos/acme/app/pulls/" + pull
 		state := models.StateOpen
 		draft := false
-		n.ID = id
-		n.SubjectType = models.SubjectPullRequest
-		n.SubjectTitle = "Open pull request"
-		n.SubjectURL = &url
-		n.SubjectState = &state
-		n.Draft = &draft
-		n.HTMLURL = "https://github.com/acme/app/pull/" + pull
-		n.Repository = "acme/app"
+		notification.ID = id
+		notification.SubjectType = models.SubjectPullRequest
+		notification.SubjectTitle = "Open pull request"
+		notification.SubjectURL = &url
+		notification.SubjectState = &state
+		notification.Draft = &draft
+		notification.HTMLURL = "https://github.com/acme/app/pull/" + pull
+		notification.Repository = "acme/app"
 	}
 }
 

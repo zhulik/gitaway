@@ -93,19 +93,19 @@ func (s *syncer) triage(ctx context.Context) error {
 
 // settle writes the lookup onto the row. Pull requests also store draft, which
 // was implemented as part of PLAN-0001.
-func (s *syncer) settle(ctx context.Context, rules triageRules, l lookup) error {
+func (s *syncer) settle(ctx context.Context, rules triageRules, item lookup) error {
 	values := db.Values{
-		"triaged_at":        l.notification.GitHubUpdatedAt,
-		"subject_state":     subjectState(l.subject),
+		"triaged_at":        item.notification.GitHubUpdatedAt,
+		"subject_state":     subjectState(item.subject),
 		"author_id":         nil,
 		"author_login":      nil,
 		"author_avatar_url": nil,
 	}
-	if l.notification.SubjectType == models.SubjectPullRequest {
-		values["draft"] = l.subject.Draft
+	if item.notification.SubjectType == models.SubjectPullRequest {
+		values["draft"] = item.subject.Draft
 	}
 
-	if author := l.subject.Author; author != nil {
+	if author := item.subject.Author; author != nil {
 		values["author_id"] = author.ID
 		values["author_login"] = author.Login
 		values["author_avatar_url"] = author.AvatarURL
@@ -116,24 +116,24 @@ func (s *syncer) settle(ctx context.Context, rules triageRules, l lookup) error 
 		}
 	}
 
-	row := model.Query[models.Notification]().WhereEq("id", l.notification.ID)
+	row := model.Query[models.Notification]().WhereEq("id", item.notification.ID)
 
 	// Dismiss first, so a filtered row is never visible in between...
-	if rules.dismisses(l.notification, l.subject) {
+	if rules.dismisses(item.notification, item.subject) {
 		dismissed, err := actions.Dismiss(ctx, row)
 		if err != nil {
-			return fmt.Errorf("dismiss notification %s: %w", l.notification.ID, err)
+			return fmt.Errorf("dismiss notification %s: %w", item.notification.ID, err)
 		}
 
 		if dismissed > 0 {
 			s.dismissed = true
-			s.details.Dismissed = append(s.details.Dismissed, l.notification.ID)
+			s.details.Dismissed = append(s.details.Dismissed, item.notification.ID)
 		}
 	}
 
 	_, err := row.Update(ctx, values)
 	if err != nil {
-		return fmt.Errorf("store triage for notification %s: %w", l.notification.ID, err)
+		return fmt.Errorf("store triage for notification %s: %w", item.notification.ID, err)
 	}
 
 	s.changed = true
@@ -230,20 +230,20 @@ func lookUpSubjects(ctx context.Context, gh *github.Client, notifications []mode
 		notifications,
 		concurrentLookups,
 		func(ctx context.Context, notification models.Notification) (lookup, error) {
-			l := lookup{notification: notification}
+			item := lookup{notification: notification}
 			if rateLimited.Load() {
-				return l, nil
+				return item, nil
 			}
 
 			subject, err := gh.Subject(ctx, *notification.SubjectURL)
 
 			switch {
 			case err == nil:
-				l.subject, l.done = subject, true
+				item.subject, item.done = subject, true
 			case errors.Is(err, github.ErrSubjectUnavailable):
-				l.done = true
+				item.done = true
 			case ctx.Err() != nil:
-				return l, fmt.Errorf("look up notification subjects: %w", ctx.Err())
+				return item, fmt.Errorf("look up notification subjects: %w", ctx.Err())
 			default:
 				if github.IsRateLimited(err) {
 					rateLimited.Store(true)
@@ -257,7 +257,7 @@ func lookUpSubjects(ctx context.Context, gh *github.Client, notifications []mode
 				)
 			}
 
-			return l, nil
+			return item, nil
 		},
 	)
 	if err != nil {

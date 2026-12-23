@@ -38,13 +38,13 @@ type fakeThread struct {
 	Revived    bool
 }
 
-func (th fakeThread) subjectPath() string {
-	kind := map[string]string{"PullRequest": "pulls", "Issue": "issues"}[orDefault(th.Type, "Issue")]
+func (thread fakeThread) subjectPath() string {
+	kind := map[string]string{"PullRequest": "pulls", "Issue": "issues"}[orDefault(thread.Type, "Issue")]
 	if kind == "" {
 		return ""
 	}
 
-	return "/repos/" + orDefault(th.Repository, "acme/app") + "/" + kind + "/" + th.ID
+	return "/repos/" + orDefault(thread.Repository, "acme/app") + "/" + kind + "/" + thread.ID
 }
 
 // fakeGitHub counts requests to the notification list in requests, and records
@@ -77,11 +77,11 @@ func useGitHub(t *testing.T, client *laraveltest.Client, gh *fakeGitHub) {
 	services.From(client.Context()).GitHub = github.NewClient("tok", github.WithBaseURL(srv.URL), github.WithWritePause(0))
 }
 
-func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	w.Header().Set("Content-Type", "application/json")
+func (f *fakeGitHub) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
+	writer.Header().Set("Content-Type", "application/json")
 
 	if r.URL.Path == "/notifications" {
-		f.list(w, r)
+		f.list(writer, r)
 
 		return
 	}
@@ -93,22 +93,22 @@ func (f *fakeGitHub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case r.URL.Path == "/user":
-		reply(w, map[string]any{"id": viewerID, "login": "me"})
+		reply(writer, map[string]any{"id": viewerID, "login": "me"})
 	case strings.HasPrefix(r.URL.Path, "/notifications/threads/"):
 		id := strings.TrimPrefix(r.URL.Path, "/notifications/threads/")
 		if r.Method == http.MethodGet {
-			f.thread(w, id)
+			f.thread(writer, id)
 
 			return
 		}
 
-		f.done(w, id)
+		f.done(writer, id)
 	case strings.HasSuffix(r.URL.Path, "/merge"):
-		f.merge(w, r)
+		f.merge(writer, r)
 	case strings.HasSuffix(r.URL.Path, "/subscription"):
-		f.ignore(w, r, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/repos/"), "/subscription"))
+		f.ignore(writer, r, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/repos/"), "/subscription"))
 	default:
-		f.subject(w, r.URL.Path)
+		f.subject(writer, r.URL.Path)
 	}
 }
 
@@ -127,46 +127,46 @@ func (f *fakeGitHub) called(prefix string) int {
 	return count
 }
 
-func (f *fakeGitHub) thread(w http.ResponseWriter, id string) {
-	for _, th := range f.threads {
-		if th.ID == id {
-			reply(w, map[string]any{"id": id, "unread": th.Revived || !th.Read && !th.Done})
+func (f *fakeGitHub) thread(writer http.ResponseWriter, id string) {
+	for _, thread := range f.threads {
+		if thread.ID == id {
+			reply(writer, map[string]any{"id": id, "unread": thread.Revived || !thread.Read && !thread.Done})
 
 			return
 		}
 	}
 
-	http.Error(w, "{}", http.StatusNotFound)
+	http.Error(writer, "{}", http.StatusNotFound)
 }
 
-func (f *fakeGitHub) done(w http.ResponseWriter, id string) {
+func (f *fakeGitHub) done(writer http.ResponseWriter, id string) {
 	if f.rateLimitDone {
-		w.Header().Set("X-Ratelimit-Remaining", "0")
-		http.Error(w, `{"message":"rate limited"}`, http.StatusForbidden)
+		writer.Header().Set("X-Ratelimit-Remaining", "0")
+		http.Error(writer, `{"message":"rate limited"}`, http.StatusForbidden)
 
 		return
 	}
 
 	if f.failDone {
-		http.Error(w, "{}", http.StatusInternalServerError)
+		http.Error(writer, "{}", http.StatusInternalServerError)
 
 		return
 	}
 
 	before := len(f.threads)
 
-	f.threads = slices.DeleteFunc(f.threads, func(th fakeThread) bool { return th.ID == id })
+	f.threads = slices.DeleteFunc(f.threads, func(thread fakeThread) bool { return thread.ID == id })
 
 	if len(f.threads) == before {
-		http.Error(w, "{}", http.StatusNotFound)
+		http.Error(writer, "{}", http.StatusNotFound)
 
 		return
 	}
 
-	w.WriteHeader(http.StatusNoContent)
+	writer.WriteHeader(http.StatusNoContent)
 }
 
-func (f *fakeGitHub) ignore(w http.ResponseWriter, r *http.Request, repository string) {
+func (f *fakeGitHub) ignore(writer http.ResponseWriter, r *http.Request, repository string) {
 	var body struct {
 		Ignored bool `json:"ignored"`
 	}
@@ -174,37 +174,37 @@ func (f *fakeGitHub) ignore(w http.ResponseWriter, r *http.Request, repository s
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
 	if r.Method != http.MethodPut || !body.Ignored || slices.Contains(f.failIgnoring, repository) {
-		http.Error(w, "{}", http.StatusInternalServerError)
+		http.Error(writer, "{}", http.StatusInternalServerError)
 
 		return
 	}
 
 	f.ignored = append(f.ignored, repository)
 
-	reply(w, body)
+	reply(writer, body)
 }
 
-func (f *fakeGitHub) subject(w http.ResponseWriter, path string) {
+func (f *fakeGitHub) subject(writer http.ResponseWriter, path string) {
 	if f.failSubjects {
-		http.Error(w, "{}", http.StatusBadGateway)
+		http.Error(writer, "{}", http.StatusBadGateway)
 
 		return
 	}
 
-	for _, th := range f.threads {
-		if th.subjectPath() != path || slices.Contains(f.missingSubjects, th.ID) {
+	for _, thread := range f.threads {
+		if thread.subjectPath() != path || slices.Contains(f.missingSubjects, thread.ID) {
 			continue
 		}
 
-		author := th.AuthorID
+		author := thread.AuthorID
 		if author == 0 {
 			author = 100
 		}
 
-		reply(w, map[string]any{
-			"state":  orDefault(th.State, "open"),
-			"merged": th.Merged,
-			"draft":  th.Draft,
+		reply(writer, map[string]any{
+			"state":  orDefault(thread.State, "open"),
+			"merged": thread.Merged,
+			"draft":  thread.Draft,
 			"user": map[string]any{
 				"id":         author,
 				"login":      fmt.Sprintf("user-%d", author),
@@ -215,10 +215,10 @@ func (f *fakeGitHub) subject(w http.ResponseWriter, path string) {
 		return
 	}
 
-	http.Error(w, "{}", http.StatusNotFound)
+	http.Error(writer, "{}", http.StatusNotFound)
 }
 
-func (f *fakeGitHub) merge(w http.ResponseWriter, r *http.Request) {
+func (f *fakeGitHub) merge(writer http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Method string `json:"merge_method"`
 	}
@@ -226,50 +226,50 @@ func (f *fakeGitHub) merge(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
 	if r.Method != http.MethodPut {
-		http.Error(w, "{}", http.StatusMethodNotAllowed)
+		http.Error(writer, "{}", http.StatusMethodNotAllowed)
 
 		return
 	}
 
 	f.mergeMethods = append(f.mergeMethods, body.Method)
-	for i, th := range f.threads {
-		if th.subjectPath()+"/merge" != r.URL.Path {
+	for index, thread := range f.threads {
+		if thread.subjectPath()+"/merge" != r.URL.Path {
 			continue
 		}
 
-		if slices.Contains(f.failMerges, th.ID) {
-			http.Error(w, `{"message":"Pull request is not mergeable"}`, http.StatusMethodNotAllowed)
+		if slices.Contains(f.failMerges, thread.ID) {
+			http.Error(writer, `{"message":"Pull request is not mergeable"}`, http.StatusMethodNotAllowed)
 
 			return
 		}
 
-		if slices.Contains(f.mergeWithoutMerging, th.ID) {
-			reply(w, map[string]any{"merged": false, "message": "Pull Request successfully merged"})
+		if slices.Contains(f.mergeWithoutMerging, thread.ID) {
+			reply(writer, map[string]any{"merged": false, "message": "Pull Request successfully merged"})
 
 			return
 		}
 
-		if slices.Contains(f.alreadyMerged, th.ID) || th.Merged {
-			f.threads[i].Merged = true
-			f.threads[i].State = "closed"
+		if slices.Contains(f.alreadyMerged, thread.ID) || thread.Merged {
+			f.threads[index].Merged = true
+			f.threads[index].State = "closed"
 
-			http.Error(w, `{"message":"Pull request already merged"}`, http.StatusMethodNotAllowed)
+			http.Error(writer, `{"message":"Pull request already merged"}`, http.StatusMethodNotAllowed)
 
 			return
 		}
 
-		f.threads[i].Merged = true
-		f.threads[i].State = "closed"
+		f.threads[index].Merged = true
+		f.threads[index].State = "closed"
 
-		reply(w, map[string]any{"merged": true})
+		reply(writer, map[string]any{"merged": true})
 
 		return
 	}
 
-	http.Error(w, "{}", http.StatusNotFound)
+	http.Error(writer, "{}", http.StatusNotFound)
 }
 
-func (f *fakeGitHub) list(w http.ResponseWriter, r *http.Request) {
+func (f *fakeGitHub) list(writer http.ResponseWriter, r *http.Request) {
 	f.requests.Add(1)
 
 	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
@@ -283,7 +283,7 @@ func (f *fakeGitHub) list(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if f.failPage > 0 && page == f.failPage {
-		http.Error(w, "boom", http.StatusInternalServerError)
+		http.Error(writer, "boom", http.StatusInternalServerError)
 
 		return
 	}
@@ -293,8 +293,8 @@ func (f *fakeGitHub) list(w http.ResponseWriter, r *http.Request) {
 	f.mu.Unlock()
 
 	query := r.URL.Query()
-	sorted = slices.DeleteFunc(sorted, func(th fakeThread) bool {
-		return (th.Read || th.Done) && query.Get("all") != "true" || th.Done && query.Get("is_done") == "false"
+	sorted = slices.DeleteFunc(sorted, func(thread fakeThread) bool {
+		return (thread.Read || thread.Done) && query.Get("all") != "true" || thread.Done && query.Get("is_done") == "false"
 	})
 	sort.SliceStable(sorted, func(i, j int) bool {
 		return sorted[i].UpdatedAt.After(sorted[j].UpdatedAt)
@@ -324,24 +324,24 @@ func (f *fakeGitHub) list(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if len(links) > 0 {
-		w.Header().Set("Link", strings.Join(links, ", "))
+		writer.Header().Set("Link", strings.Join(links, ", "))
 	}
 
 	payload := make([]map[string]any, len(pageItems))
 
-	for i, th := range pageItems {
-		subject := map[string]any{"title": th.Title, "type": orDefault(th.Type, "Issue"), "url": nil}
-		if path := th.subjectPath(); path != "" {
+	for index, thread := range pageItems {
+		subject := map[string]any{"title": thread.Title, "type": orDefault(thread.Type, "Issue"), "url": nil}
+		if path := thread.subjectPath(); path != "" {
 			subject["url"] = "https://api.github.com" + path
 		}
 
-		repository := orDefault(th.Repository, "acme/app")
+		repository := orDefault(thread.Repository, "acme/app")
 
-		payload[i] = map[string]any{
-			"id":         th.ID,
-			"reason":     orDefault(th.Reason, "mention"),
-			"unread":     !th.Read && !th.Done,
-			"updated_at": th.UpdatedAt.UTC().Format(time.RFC3339),
+		payload[index] = map[string]any{
+			"id":         thread.ID,
+			"reason":     orDefault(thread.Reason, "mention"),
+			"unread":     !thread.Read && !thread.Done,
+			"updated_at": thread.UpdatedAt.UTC().Format(time.RFC3339),
 			"subject":    subject,
 			"repository": map[string]any{
 				"full_name": repository,
@@ -352,7 +352,7 @@ func (f *fakeGitHub) list(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	reply(w, payload)
+	reply(writer, payload)
 }
 
 func makeThreads(n int, base time.Time) []fakeThread {
@@ -368,8 +368,8 @@ func makeThreads(n int, base time.Time) []fakeThread {
 	return out
 }
 
-func reply(w http.ResponseWriter, body any) {
-	err := json.NewEncoder(w).Encode(body)
+func reply(writer http.ResponseWriter, body any) {
+	err := json.NewEncoder(writer).Encode(body)
 	if err != nil {
 		panic(err)
 	}

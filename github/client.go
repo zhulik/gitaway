@@ -77,13 +77,13 @@ func WithWritePause(pause time.Duration) Option {
 // NewClient builds a GitHub client. An empty token leaves the client unusable
 // until a request reports that GITHUB_TOKEN is not set.
 func NewClient(token string, opts ...Option) *Client {
-	c := &Client{token: token, writePause: time.Second}
+	client := &Client{token: token, writePause: time.Second}
 	for _, opt := range opts {
-		opt(c)
+		opt(client)
 	}
 
 	if strings.TrimSpace(token) == "" {
-		return c
+		return client
 	}
 
 	ghOpts := []gh.ClientOptionsFunc{
@@ -92,14 +92,14 @@ func NewClient(token string, opts ...Option) *Client {
 		gh.WithTimeout(requestTimeout),
 	}
 
-	if c.baseURL != "" {
-		base := strings.TrimRight(c.baseURL, "/") + "/"
+	if client.baseURL != "" {
+		base := strings.TrimRight(client.baseURL, "/") + "/"
 		ghOpts = append(ghOpts, gh.WithURLs(&base, &base))
 	}
 
-	c.api, c.err = gh.NewClient(ghOpts...)
+	client.api, client.err = gh.NewClient(ghOpts...)
 
-	return c
+	return client
 }
 
 // Viewer returns the GitHub account the token belongs to.
