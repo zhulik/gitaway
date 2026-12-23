@@ -243,6 +243,56 @@ func TestNotificationsRefreshKeepsTheFilteredURL(t *testing.T) {
 		AssertRedirect("/repositories/acme/api?sort=name&dir=asc")
 }
 
+func TestNotificationsIndexLeavesViewerUnknownUntilASync(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+
+	client.Get("/").AssertProp("viewerId", nil)
+}
+
+func TestNotificationsIndexShowsGitHubHTMLURLsAfterASync(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{threads: []fakeThread{
+		{ID: "1", Title: "Issue", UpdatedAt: base, Type: "Issue"},
+		{ID: "2", Title: "CI", UpdatedAt: base.Add(-time.Minute), Type: "CheckSuite"},
+	}})
+	syncNow(t, client, false)
+
+	client.Get("/").
+		AssertProp("notifications.0.htmlUrl", "https://github.com/acme/app/issues/1").
+		AssertProp("notifications.1.htmlUrl", "https://github.com/acme/app/actions")
+}
+
+func TestNotificationsSortCountAscending(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	client.Create(factories.Notification, inboxNotification("1", "zeta/tools", "Zeta", base))
+	client.Create(factories.Notification, inboxNotification("2", "acme/api", "API one", base.Add(time.Minute)))
+	client.Create(factories.Notification, inboxNotification("3", "acme/api", "API two", base.Add(2*time.Minute)))
+
+	client.Get("/repositories/acme/api?sort=count&dir=asc").
+		AssertOK().
+		AssertInertia("Notifications/Index").
+		AssertProp("sort", "count").
+		AssertProp("dir", "asc").
+		AssertProp("repository", "acme/api").
+		AssertProp("repositories.0.repository", "zeta/tools").
+		AssertProp("repositories.1.repository", "acme/api").
+		AssertPropCount("notifications", 2)
+}
+
+func TestDismissingRejectsAnEmptyID(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+
+	client.DeleteJSON("/notifications", dismissBody("")).AssertInvalid("ids.0")
+}
+
 func inboxNotification(id, repository, title string, updatedAt time.Time) func(*models.Notification) {
 	return func(notification *models.Notification) {
 		notification.ID = id

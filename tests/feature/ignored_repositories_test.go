@@ -60,3 +60,40 @@ func TestARepositoryGitHubDoesNotIgnoreKeepsItsNotifications(t *testing.T) {
 		t.Error("the page shows no error")
 	}
 }
+
+func TestIgnoringRepositoriesNeedsIDs(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+
+	client.From("/").PostJSON("/ignored-repositories", map[string]any{
+		"notificationIds": []string{},
+	}).AssertInvalid("notificationIds")
+}
+
+func TestARateLimitStopsIgnoringTheRemainingRepositories(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: repositoryThreads(), rateLimitIgnore: true}
+	useGitHub(t, client, gh)
+	syncNow(t, client, false)
+
+	response := client.PostJSON("/ignored-repositories", map[string]any{
+		"notificationIds": []string{"1", "2"},
+	}).AssertRedirect("/")
+
+	assertVisible(t, client, "1", "2", "3", "4")
+
+	if len(gh.ignored) != 0 {
+		t.Errorf("GitHub ignores %v, want none after the rate limit", gh.ignored)
+	}
+
+	if gh.called("PUT") != 1 {
+		t.Errorf("ignore kept writing after the rate limit: %v", gh.calls)
+	}
+
+	if response.Flash[string]("error") == "" {
+		t.Error("the page shows no error")
+	}
+}

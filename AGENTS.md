@@ -10,7 +10,7 @@ Gitaway layout, packages, and main processes are in [docs/architecture.md](docs/
 
 ## Commands
 
-- Run tests: `go test ./...` (filter by name, e.g. `go test ./tests/feature -run Posts`). Tests need Docker, start their own PostgreSQL, and run in parallel.
+- Run tests: `mise run test` (filter by name with `go test ./tests/feature -run Posts`). Tests need Docker, start their own PostgreSQL, and run in parallel.
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Lint Go: `golangci-lint run ./...`
 - Format Go: `gofmt -w .`

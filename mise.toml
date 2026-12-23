@@ -20,6 +20,10 @@ run = "laravel migrate"
 description = "Build frontend assets"
 run = "npm run build"
 
+[tasks.test]
+description = "Run Go tests"
+run = "go test -race ./..."
+
 [tasks.dev]
 description = "Run dev server, queue worker, scheduler, Reverb, and Vite"
 run = "npm run dev"

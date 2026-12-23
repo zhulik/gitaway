@@ -3,10 +3,12 @@ package feature_test
 import (
 	"testing"
 
+	"go.laravel.com/broadcasttest"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
 
 	"app/database/factories"
+	"app/events"
 	"app/models"
 	"app/tests"
 )
@@ -261,6 +263,75 @@ func TestMergeRequiresNotificationIDs(t *testing.T) {
 	client := tests.New(t)
 
 	client.From("/").PostJSON("/pull-request-merges", mergeBody()).AssertInvalid("notificationIds")
+}
+
+func TestMergeRejectsAMissingNotification(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{})
+
+	response := client.PostJSON("/pull-request-merges", mergeBody("gone")).AssertRedirect("/")
+
+	if response.Flash[string]("error") == "" {
+		t.Error("the page shows no error")
+	}
+}
+
+func TestMergeStopsWhenGitHubReportsThePullRequestClosed(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: pullRequestThreads()[:1]}
+	useGitHub(t, client, gh)
+	syncNow(t, client, false)
+
+	gh.threads[0].State = "closed"
+
+	response := client.PostJSON("/pull-request-merges", mergeBody("1")).AssertRedirect("/")
+
+	assertVisible(t, client, "1")
+
+	if response.Flash[string]("error") == "" {
+		t.Error("the page shows no error")
+	}
+
+	if len(gh.mergeMethods) != 0 {
+		t.Errorf("GitHub merge was attempted: %v", gh.mergeMethods)
+	}
+}
+
+func TestMergeKeepsTheNotificationsWhenTheSubjectLookupFails(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: pullRequestThreads()[:1]}
+	useGitHub(t, client, gh)
+	syncNow(t, client, false)
+
+	gh.failSubjects = true
+
+	response := client.PostJSON("/pull-request-merges", mergeBody("1")).AssertRedirect("/")
+
+	assertVisible(t, client, "1")
+
+	if response.Flash[string]("error") == "" {
+		t.Error("the page shows no error")
+	}
+}
+
+func TestMergingBroadcastsTheInboxChange(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: pullRequestThreads()[:1]}
+	useGitHub(t, client, gh)
+	broadcasts := broadcasttest.New(client)
+	syncNow(t, client, false)
+
+	client.PostJSON("/pull-request-merges", mergeBody("1")).AssertRedirect("/")
+
+	broadcasts.AssertBroadcasted[events.NotificationsChanged]()
 }
 
 func TestTriageStoresWhetherAPullRequestIsADraft(t *testing.T) {

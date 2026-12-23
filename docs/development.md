@@ -44,7 +44,7 @@ The HTTP process, queue worker, and scheduler all need to be running for the inb
 
 These match the lists in [AGENTS.md](../AGENTS.md) and the mise tasks a developer actually runs:
 
-- Run tests: `go test ./...` (filter by name, e.g. `go test ./tests/feature -run Posts`). Tests need Docker, start their own PostgreSQL, and run in parallel.
+- Run tests: `mise run test` (filter by name with `go test ./tests/feature -run Posts`). Tests need Docker, start their own PostgreSQL, and run in parallel.
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Lint Go: `golangci-lint run ./...`
 - Format Go: `gofmt -w .`
@@ -58,6 +58,7 @@ These match the lists in [AGENTS.md](../AGENTS.md) and the mise tasks a develope
 - Build frontend assets through mise: `mise run build`
 - Lint Go through mise: `mise run go:lint` / `mise run go:lint-fix`
 - Typecheck and lint/format frontend through mise: `mise run npm:check`
+- Run tests through mise: `mise run test`
 - Lint, typecheck, and check: `mise run check`
 
 Tests need a working Docker daemon so Testcontainers can start PostgreSQL. They do not need `mise run db:up`. Compose PostgreSQL stays for running the app, `laravel migrate`, and local development.

@@ -43,10 +43,9 @@ Deliberate shortcuts taken to ship the Gitaway MVP quickly and cleanly.
 
 ## 6. Incomplete GitHub Client Coverage
 
-- Feature tests cover syncing, triage, dismissals, ignores, and settings against a fake GitHub HTTP server. The write endpoints have not been exercised against the real API.
-- There is still no dedicated coverage for a missing `GITHUB_TOKEN` or `subjectHTMLURL` mapping.
+- Feature tests cover syncing, triage, dismissals, ignores, and settings against a fake GitHub HTTP server. Unit tests cover a missing `GITHUB_TOKEN` and `subjectHTMLURL` mapping. The write endpoints have not been exercised against the real API.
 
-**Next step:** Add focused tests for a missing token and `subjectHTMLURL` mapping.
+**Next step:** Exercise the write endpoints against the real GitHub API.
 
 ## 7. Hand-written Tracing Transport for go-github
 

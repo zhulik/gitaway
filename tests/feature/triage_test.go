@@ -59,6 +59,55 @@ func TestIgnoringAnAuthorAppliesToOldAndNewThreads(t *testing.T) {
 	}
 }
 
+func TestIgnoringAnAuthorNeedsANotificationID(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+
+	client.From("/").PostJSON("/ignored-authors", map[string]any{}).AssertInvalid("notificationId")
+}
+
+func TestIgnoringTheSameAuthorTwiceKeepsOneIgnore(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{})
+
+	authorID := int64(7)
+	login := "user-7"
+	first := client.Create(factories.Notification, func(n *models.Notification) {
+		n.ID = "1"
+		n.AuthorID = &authorID
+		n.AuthorLogin = &login
+	})
+	second := client.Create(factories.Notification, func(n *models.Notification) {
+		n.ID = "2"
+		n.AuthorID = &authorID
+		n.AuthorLogin = &login
+	})
+
+	client.PostJSON("/ignored-authors", map[string]any{"notificationId": first.ID}).AssertRedirect("/")
+
+	_, err := model.Query[models.Notification]().WhereEq("id", second.ID).Update(client.Context(), db.Values{
+		"dismissed_at": nil,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.PostJSON("/ignored-authors", map[string]any{"notificationId": second.ID}).AssertRedirect("/")
+
+	client.AssertDatabaseCount("ignored_authors", 1)
+}
+
+func TestUnignoringAMissingAuthorIsNotFound(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+
+	client.Delete("/ignored-authors/999").AssertNotFound()
+}
+
 func TestUnignoringAnAuthor(t *testing.T) {
 	t.Parallel()
 
@@ -97,6 +146,56 @@ func TestIgnoringIsRejectedForYourselfAndUnknownAuthors(t *testing.T) {
 
 	client.AssertDatabaseEmpty("ignored_authors")
 	assertVisible(t, client, "1", "2")
+}
+
+func TestAnIgnoredAuthorLoginIsRefreshedOnTheNextLookup(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: []fakeThread{
+		{ID: "1", UpdatedAt: base, AuthorID: 7, AuthorLogin: "old-login"},
+	}}
+	useGitHub(t, client, gh)
+	syncNow(t, client, false)
+
+	client.PostJSON("/ignored-authors", map[string]any{"notificationId": "1"}).AssertRedirect("/")
+	client.Get("/settings").AssertProp("ignoredAuthors.0.login", "old-login")
+
+	gh.threads = []fakeThread{
+		{ID: "2", UpdatedAt: base.Add(time.Hour), AuthorID: 7, AuthorLogin: "new-login"},
+	}
+
+	syncNow(t, client, false)
+
+	client.Get("/settings").AssertProp("ignoredAuthors.0.login", "new-login")
+	assertVisible(t, client)
+}
+
+func TestTeamMentionsSurviveTheMergedRule(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{threads: []fakeThread{
+		{ID: "1", UpdatedAt: base, Type: "PullRequest", Reason: "team_mention", State: "closed", Merged: true},
+		{ID: "2", UpdatedAt: base, Type: "PullRequest", Reason: "subscribed", State: "closed", Merged: true},
+	}})
+	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
+
+	syncNow(t, client, false)
+
+	assertVisible(t, client, "1")
+}
+
+func TestAFailedViewerLookupDoesNotFailTheSync(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base), failViewer: true})
+
+	syncNow(t, client, false)
+
+	assertVisible(t, client, "1")
+	client.Get("/").AssertProp("viewerId", nil)
 }
 
 func TestAnUnavailableSubjectStaysVisible(t *testing.T) {

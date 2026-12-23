@@ -163,7 +163,7 @@ Use `client.Travel(25 * time.Hour)`, `client.TravelTo(...)`, `client.Freeze()`, 
 ## Running Tests
 
 ```sh
-go test ./...
+mise run test
 go test ./tests/feature -run TestUsersCanCreateAPost
 ```
 

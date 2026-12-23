@@ -391,6 +391,96 @@ func TestSyncHistoryPages(t *testing.T) {
 		AssertProp("sync.details.markedDone.0", "12")
 }
 
+func TestSyncHistoryPaginates(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	client.CreateMany(26, factories.NotificationSync)
+
+	client.Get("/syncs").
+		AssertOK().
+		AssertInertia("Syncs/Index").
+		AssertPropCount("syncs.data", 25).
+		AssertProp("syncs.last_page", 2)
+
+	client.Get("/syncs?page=2").
+		AssertOK().
+		AssertPropCount("syncs.data", 1)
+}
+
+func TestMissingSyncHistoryIsNotFound(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+
+	client.Get("/syncs/999").AssertNotFound()
+}
+
+func TestSyncHistoryFillsMissingDetailLists(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	sync := client.Create(factories.NotificationSync, func(row *models.NotificationSync) {
+		row.Details = db.NewJSON(models.NotificationSyncDetails{})
+	})
+
+	client.Get("/syncs").
+		AssertProp("syncs.data.0.imported", 0).
+		AssertProp("syncs.data.0.updated", 0).
+		AssertProp("syncs.data.0.removed", 0)
+
+	client.Get(client.Route("syncs.show", &sync)).
+		AssertOK().
+		AssertPropCount("sync.details.imported", 0).
+		AssertPropCount("sync.details.updated", 0).
+		AssertPropCount("sync.details.removed", 0).
+		AssertPropCount("sync.details.dismissed", 0).
+		AssertPropCount("sync.details.markedDone", 0)
+}
+
+func TestPruningSyncHistoryDoesNothingWhenNothingIsOld(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	kept := client.Create(factories.NotificationSync)
+
+	err := jobs.PruneNotificationSyncs(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	client.AssertModelExists(&kept)
+}
+
+func TestAMissingSubjectURLForcesAFullSweep(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: makeThreads(1, base)}
+	useGitHub(t, client, gh)
+	syncNow(t, client, false)
+
+	client.Create(factories.Notification, func(n *models.Notification) {
+		n.ID = "legacy"
+		n.SubjectType = models.SubjectIssue
+		n.SubjectURL = nil
+		n.TriagedAt = nil
+		n.GitHubUpdatedAt = base
+	})
+
+	syncNow(t, client, false)
+
+	sync := latestSync(t, client)
+	if !sync.Full {
+		t.Fatal("missing subject url did not record a full sweep")
+	}
+
+	exists, err := model.Query[models.Notification]().WhereEq("id", "legacy").Exists(client.Context())
+	if err != nil || exists {
+		t.Fatalf("legacy row survived the sweep, exists=%v err=%v", exists, err)
+	}
+}
+
 func TestSyncJobDoesNotRetryAndTimesOutAtFiftySeconds(t *testing.T) {
 	t.Parallel()
 

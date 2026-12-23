@@ -31,7 +31,7 @@ jobs:
                   restore-keys: |
                       go-${{ runner.os }}-
             - run: golangci-lint run ./...
-            - run: go test ./...
+            - run: mise run test
 
     npm:
         runs-on: ubuntu-latest

@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"go.laravel.com/broadcasttest"
+	"go.laravel.com/cache"
+	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
@@ -75,6 +77,54 @@ func TestDismissingNeedsIDs(t *testing.T) {
 	client := tests.New(t)
 
 	client.DeleteJSON("/notifications", dismissBody()).AssertInvalid("ids")
+}
+
+func TestFlushDoesNothingWhileAnotherFlushHoldsTheLock(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	gh := &fakeGitHub{}
+	useGitHub(t, client, gh)
+	now := client.Now()
+	notification := client.Create(factories.Notification, func(n *models.Notification) {
+		n.ID = "1"
+		n.DismissedAt = &now
+	})
+
+	lock := cache.Lock("github:writes", time.Minute)
+
+	acquired, err := lock.Acquire(client.Context())
+	if err != nil || !acquired {
+		t.Fatalf("could not hold the writes lock: acquired=%v err=%v", acquired, err)
+	}
+
+	t.Cleanup(func() { _, _ = lock.Release(client.Context()) })
+
+	client.Attempt(jobs.FlushGitHubWrites{}).AssertSucceeded()
+
+	if gh.called("DELETE") != 0 {
+		t.Errorf("flush wrote to GitHub while the lock was held: %v", gh.calls)
+	}
+
+	client.AssertModelExists(&notification)
+}
+
+func TestARateLimitDuringSyncLeavesDismissalsForTheFlush(t *testing.T) {
+	t.Parallel()
+
+	client := tests.New(t)
+	gh := &fakeGitHub{threads: mergedThreads(), rateLimitDone: true}
+	useGitHub(t, client, gh)
+	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
+
+	syncNow(t, client, false)
+
+	assertVisible(t, client, "2", "3", "4")
+	client.AssertDatabaseHas("notifications", db.Values{"id": "1"})
+
+	if gh.called("DELETE /notifications/threads/1") == 0 {
+		t.Errorf("the dismissed thread was not written to GitHub: %v", gh.calls)
+	}
 }
 
 func TestSyncKeepsAPendingDismissalHidden(t *testing.T) {

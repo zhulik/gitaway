@@ -23,19 +23,20 @@ import (
 const viewerID = 1
 
 type fakeThread struct {
-	UpdatedAt  time.Time
-	State      string
-	Title      string
-	Repository string
-	Type       string
-	Reason     string
-	ID         string
-	AuthorID   int64
-	Merged     bool
-	Draft      bool
-	Read       bool
-	Done       bool
-	Revived    bool
+	UpdatedAt   time.Time
+	State       string
+	Title       string
+	Repository  string
+	Type        string
+	Reason      string
+	ID          string
+	AuthorID    int64
+	AuthorLogin string
+	Merged      bool
+	Draft       bool
+	Read        bool
+	Done        bool
+	Revived     bool
 }
 
 func (thread fakeThread) subjectPath() string {
@@ -63,8 +64,10 @@ type fakeGitHub struct {
 	failPage            int
 	mu                  sync.Mutex
 	rateLimitDone       bool
+	rateLimitIgnore     bool
 	failDone            bool
 	failSubjects        bool
+	failViewer          bool
 	omitLastLink        bool
 }
 
@@ -93,6 +96,12 @@ func (f *fakeGitHub) ServeHTTP(writer http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case r.URL.Path == "/user":
+		if f.failViewer {
+			http.Error(writer, "{}", http.StatusBadGateway)
+
+			return
+		}
+
 		reply(writer, map[string]any{"id": viewerID, "login": "me"})
 	case strings.HasPrefix(r.URL.Path, "/notifications/threads/"):
 		id := strings.TrimPrefix(r.URL.Path, "/notifications/threads/")
@@ -173,6 +182,13 @@ func (f *fakeGitHub) ignore(writer http.ResponseWriter, r *http.Request, reposit
 
 	_ = json.NewDecoder(r.Body).Decode(&body)
 
+	if f.rateLimitIgnore {
+		writer.Header().Set("X-Ratelimit-Remaining", "0")
+		http.Error(writer, `{"message":"rate limited"}`, http.StatusForbidden)
+
+		return
+	}
+
 	if r.Method != http.MethodPut || !body.Ignored || slices.Contains(f.failIgnoring, repository) {
 		http.Error(writer, "{}", http.StatusInternalServerError)
 
@@ -201,13 +217,18 @@ func (f *fakeGitHub) subject(writer http.ResponseWriter, path string) {
 			author = 100
 		}
 
+		login := thread.AuthorLogin
+		if login == "" {
+			login = fmt.Sprintf("user-%d", author)
+		}
+
 		reply(writer, map[string]any{
 			"state":  orDefault(thread.State, "open"),
 			"merged": thread.Merged,
 			"draft":  thread.Draft,
 			"user": map[string]any{
 				"id":         author,
-				"login":      fmt.Sprintf("user-%d", author),
+				"login":      login,
 				"avatar_url": fmt.Sprintf("https://avatars.githubusercontent.com/u/%d", author),
 			},
 		})
