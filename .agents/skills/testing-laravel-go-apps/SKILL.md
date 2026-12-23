@@ -5,6 +5,8 @@ description: Writes straightforward, high-signal tests for Laravel for Go applic
 
 # Testing Laravel for Go Applications
 
+Project docs: how to run tests is [docs/development.md](../../../docs/development.md).
+
 Consult `<docs>/testing.md` (found via `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh`) and the `# Testing` section of any subsystem guide (`queues.md`, `mail.md`, `events.md`, `notifications.md`, `http-client.md`, `filesystem.md`, `ai.md`) for exact assertion methods.
 
 ## Core Testing Philosophy

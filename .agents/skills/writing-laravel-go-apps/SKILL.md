@@ -5,6 +5,8 @@ description: Builds and refactors Laravel for Go application code using the inst
 
 # Writing Laravel for Go Applications
 
+Project docs: Gitaway layout is [docs/architecture.md](../../../docs/architecture.md). Project conventions are in [AGENTS.md](../../../AGENTS.md).
+
 ## 1. Consult the Installed Framework Docs
 
 The `go.laravel.com` module bundles the complete Markdown documentation for the exact version this application depends on. Always check the relevant guide before using or changing a framework API—never guess from Laravel PHP or other Go frameworks.

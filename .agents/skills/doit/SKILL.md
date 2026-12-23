@@ -8,6 +8,8 @@ disable-model-invocation: true
 
 Manual skill. Run it only when the user invokes `/doit`.
 
+Project docs: the human-readable `/doit` guide is [docs/development.md](../../../docs/development.md). Working drafts stay in `docs/drafts/`; archived plans stay in `docs/plans/`.
+
 ## Scope
 
 In scope: actionable work, including docs. A mixed request such as "explore this and change that" is in scope because the change makes it actionable.

@@ -6,17 +6,7 @@ Notifications views are identified by URL. `/` is the full inbox. A repository f
 
 ## Project Layout
 
-- `bootstrap/app.go` — Application options (`bootstrap.Options()`), routes, middleware, database drivers, migrations, seeders, commands, schedule, listeners, jobs, and services.
-- `routes/` — Route definitions (`web.go`, `api.go`, `channels.go`).
-- `handlers/` — Request handler packages organized by resource.
-- `models/` — Database models (and `CurrentUser`).
-- `services/` — Application services built in `services.New` and accessed via `services.From(ctx)`.
-- `commands/` — Console commands and scheduled tasks.
-- `jobs/` — Queued jobs.
-- `events/` & `listeners/` — Application events and listeners.
-- `database/` — Migrations, seeders, and factories.
-- `resources/js/pages/` — Inertia React page components.
-- `tests/feature/` — Feature and direct component tests using `tests.New(t)`.
+Gitaway layout, packages, and main processes are in [docs/architecture.md](docs/architecture.md). Framework layout and APIs are in the [Laravel for Go documentation](https://laravel.com/go/docs) and the `writing-laravel-go-apps` skill.
 
 ## Commands
 
@@ -39,6 +29,14 @@ Notifications views are identified by URL. `/` is the full inbox. A repository f
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`client.Get`, `client.Post`, etc.) with subsystem fakes (`queuetest.New`, `mailtest.New`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
 - Prefer reusable, composable model scopes for query constraints. Put each atomic filter on the model (`Dismissed`, `NotDismissed`, `Finished`) and compose them with `Scope` (`Visible` is `NotDismissed` + `Triaged`) instead of repeating `WhereNull` / `WhereEq` at call sites. When a constraint is reused, or is a named domain state, extract a scope rather than inlining the columns.
 - Write scopes as generics (`func Dismissed[T any](q *model.Builder[T]) *model.Builder[T]`) so they are not tied to one model struct. Share the column clauses through the generic helpers in `models/scopes.go`. Call sites can still pass the scope by name: `Scope(models.Dismissed)`.
+
+## Documentation
+
+- `docs/` must be updated along with code. A change that alters layout, a main process, sync, local setup, commands, or a documented limitation also updates the matching doc in the same change.
+- `docs/`, `README.md`, `docs/plans/`, `AGENTS.md`, and `.agents/skills/` may refer to each other. Cross-links are encouraged so an agent can move from a rule to the page that explains it.
+- Add a mermaid diagram when it makes a process easier to understand, as [docs/sync.md](docs/sync.md) does for sync.
+
+Human-facing setup, commands, and the `/doit` guide live in [docs/development.md](docs/development.md). Known shortcuts live in [docs/TECH_DEBT.md](docs/TECH_DEBT.md).
 
 ## Skills
 

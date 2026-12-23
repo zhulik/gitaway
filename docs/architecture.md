@@ -1,0 +1,98 @@
+# Architecture
+
+Gitaway is a personal, single-user notification manager for GitHub. The browser talks to an HTTP app that reads the inbox from PostgreSQL. A scheduler starts a notification sync and a GitHub write flush every minute. A queue worker runs those jobs against GitHub and writes the results back to PostgreSQL. Reverb pushes inbox and sync-history changes to open pages.
+
+Framework layout, handler verbs, and Laravel for Go APIs live in the [Laravel for Go documentation](https://laravel.com/go/docs) and the [`writing-laravel-go-apps`](../.agents/skills/writing-laravel-go-apps/SKILL.md) skill. This page covers Gitaway only.
+
+## Runtime
+
+```mermaid
+flowchart LR
+  Browser[Browser]
+  App[HTTP app]
+  Queue[Queue worker]
+  Scheduler[Scheduler]
+  Reverb[Reverb]
+  DB[(PostgreSQL)]
+  GitHub[GitHub]
+
+  Browser --> App
+  Browser --> Reverb
+  App --> DB
+  App --> GitHub
+  Scheduler --> Queue
+  Queue --> DB
+  Queue --> GitHub
+  App --> Reverb
+  Queue --> Reverb
+  Reverb --> Browser
+```
+
+Opening the inbox reads PostgreSQL. It does not start a sync. The HTTP process, queue worker, and scheduler all need to be running for the inbox to fill and stay current. Reverb is needed for live updates; without it the pages poll every 5 minutes.
+
+## Packages
+
+| Package | Owns |
+| --- | --- |
+| `actions/` | Dismiss, ignore repository, ignore author, merge pull requests, and the cached GitHub viewer. |
+| `github/` | GitHub API client for notifications, subjects, merges, marking threads done, and ignoring a repository. |
+| `basicauth/` | Optional HTTP Basic Auth for the app and Reverb. |
+| `jobs/` | `SyncNotifications`, `FlushGitHubWrites`, and the cleanup jobs queued when a settings rule is turned on. |
+| `events/` | `NotificationsChanged`, `NotificationSyncsChanged`, and `GitHubWritesPending`. Payloads stay empty because the channels are public. |
+| `listeners/` | Queues `FlushGitHubWrites` when `GitHubWritesPending` fires. |
+| `handlers/` | Inbox, sync history, merge, ignore, and settings HTTP handlers. |
+| `models/` | Notifications, ignored authors, settings, sync history, and query scopes such as `Visible`. |
+| `resources/js/` | Inertia pages: `Notifications/Index`, `Syncs/Index`, `Syncs/Show`, and `Settings/Edit`. |
+
+Inbox URLs: `/` is the full inbox. `/repositories/{owner}/{repo}` filters to one repository. Sort uses `sort` (`name`, `updated`, `count`) and `dir` (`asc`, `desc`). The default `count` + `desc` is omitted from the query string.
+
+## Main processes
+
+### Inbox reads
+
+`GET /` and `GET /repositories/{owner}/{repo}` load visible notifications from PostgreSQL (`NotDismissed` and `Triaged`). Rows still waiting for triage stay hidden and show up in `pendingCount`. The page uses the cached viewer id when a sync has already looked it up, so the request does not wait on GitHub.
+
+### Sync
+
+The scheduler runs `jobs.SyncNotifications` every minute. Refresh (`POST /notifications/sync`) runs `SyncNotifications{Refresh: true}` in the request. Details are in [sync.md](sync.md).
+
+### Triage
+
+After a fetch, the sync looks up who opened each new or changed thread (up to 200 lookups per run). Threads from ignored authors are dismissed. Merged or closed pull requests are dismissed when those settings are on, unless the notification is a direct request (mention, team mention, assign, or review requested). Rows that cannot be looked up yet wait for the next run.
+
+### Done and GitHub flush
+
+Done (`DELETE /notifications`) hides matching rows immediately and leaves them in the table until GitHub confirms. `GitHubWritesPending` queues `FlushGitHubWrites`. The scheduler also runs that flush every minute. The flush marks dismissed threads done on GitHub, one write per second. After 5 failed attempts a row is shown again.
+
+### Ignore repository
+
+Ignoring a repository (`POST /ignored-repositories`) writes to GitHub during the request, one repository per second, then dismisses that repository's notifications. A repository GitHub refuses to ignore keeps its notifications.
+
+### Ignore author
+
+Ignoring an author (`POST /ignored-authors`) stores a local ignore and dismisses that author's notifications. GitHub is told later through the same flush as Done. Settings can stop ignoring an author (`DELETE /ignored-authors/{ignored_author}`).
+
+### Merge
+
+Merge (`POST /pull-request-merges`) re-checks each open, non-draft pull request on GitHub, merges it during the request, then dismisses matching notifications. It stops at the first failure so later pull requests stay in the list.
+
+### Settings cleanup
+
+`GET /settings` and `PUT /settings` manage three rules: dismiss merged pull requests, dismiss closed pull requests, and mark read GitHub threads done. Turning a rule on queues the matching cleanup jobs. A scheduled full sync also runs the enabled cleanup. See [sync.md](sync.md).
+
+### Live updates
+
+Inbox pages listen on the public `notifications` channel. Sync history pages listen on the public `syncs` channel. Events carry no notification data. When Reverb is unavailable, pages poll every 5 minutes. The inbox also polls every 5 seconds while rows are waiting for triage.
+
+### Optional Basic Auth
+
+There is no login page. One `GITHUB_TOKEN` is shared for every request. `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` must both be set or both be empty. When they are set, the app and Reverb require HTTP Basic Auth. The multi-user gap is recorded in [TECH_DEBT.md](TECH_DEBT.md).
+
+## See also
+
+- [sync.md](sync.md) — notification sync walkthrough
+- [development.md](development.md) — setup, commands, and how to change the project
+- [TECH_DEBT.md](TECH_DEBT.md) — known shortcuts
+- [plans/](plans/) — archived plans
+- [README.md](../README.md) — product page and docs index
+- [AGENTS.md](../AGENTS.md) — agent conventions and documentation rules

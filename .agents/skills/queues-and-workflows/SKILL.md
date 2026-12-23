@@ -5,6 +5,8 @@ description: Builds queued jobs, durable workflows, events, listeners, scheduled
 
 # Queues, Workflows, Events & Scheduling
 
+Project docs: Gitaway background work is [docs/sync.md](../../../docs/sync.md) and [docs/architecture.md](../../../docs/architecture.md).
+
 Consult the installed framework docs (locate via `.agents/skills/writing-laravel-go-apps/scripts/docs-path.sh`) for full details: `queues.md`, `workflows.md`, `events.md`, `scheduling.md`, and `tasks.md`.
 
 ## Choosing the Right Primitive
