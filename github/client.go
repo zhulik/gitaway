@@ -14,10 +14,9 @@ import (
 
 // Notification is one GitHub notification thread as the API returns it.
 type Notification struct {
+	UpdatedAt      time.Time `json:"updatedAt"`
 	ID             string    `json:"id"`
 	Reason         string    `json:"reason"`
-	Unread         bool      `json:"unread"`
-	UpdatedAt      time.Time `json:"updatedAt"`
 	SubjectTitle   string    `json:"subjectTitle"`
 	SubjectType    string    `json:"subjectType"`
 	SubjectURL     string    `json:"subjectUrl"`
@@ -25,26 +24,26 @@ type Notification struct {
 	Repository     string    `json:"repository"`
 	RepositoryURL  string    `json:"repositoryUrl"`
 	OwnerAvatarURL string    `json:"ownerAvatarUrl"`
+	Unread         bool      `json:"unread"`
 	Private        bool      `json:"private"`
 }
 
 // User is a GitHub account identified by ID, login, and avatar.
 type User struct {
-	ID        int64  `json:"id"`
 	Login     string `json:"login"`
 	AvatarURL string `json:"avatarUrl"`
+	ID        int64  `json:"id"`
 }
 
 // Client calls the GitHub API with a personal access token.
 type Client struct {
+	nextWrite  time.Time
+	err        error
+	api        *gh.Client
 	token      string
 	baseURL    string
 	writePause time.Duration
-	api        *gh.Client
-	err        error
-
-	writes    sync.Mutex
-	nextWrite time.Time
+	writes     sync.Mutex
 }
 
 // Option configures a Client.
@@ -72,6 +71,7 @@ func NewClient(token string, opts ...Option) *Client {
 	for _, opt := range opts {
 		opt(c)
 	}
+
 	if strings.TrimSpace(token) == "" {
 		return c
 	}
@@ -81,6 +81,7 @@ func NewClient(token string, opts ...Option) *Client {
 		gh.WithTransport(tracingTransport{next: http.DefaultTransport}),
 		gh.WithTimeout(30 * time.Second),
 	}
+
 	if c.baseURL != "" {
 		base := strings.TrimRight(c.baseURL, "/") + "/"
 		ghOpts = append(ghOpts, gh.WithURLs(&base, &base))
@@ -95,15 +96,18 @@ func (c *Client) ready() error {
 	if c.api != nil {
 		return nil
 	}
+
 	if c.err != nil {
 		return fmt.Errorf("github: %w", c.err)
 	}
+
 	return errors.New("github: GITHUB_TOKEN is not set in .env")
 }
 
 // Viewer returns the GitHub account the token belongs to.
 func (c *Client) Viewer(ctx context.Context) (User, error) {
-	if err := c.ready(); err != nil {
+	err := c.ready()
+	if err != nil {
 		return User{}, err
 	}
 
@@ -118,11 +122,13 @@ func (c *Client) Viewer(ctx context.Context) (User, error) {
 // NotificationsPage lists one page of unread GitHub notifications and reports
 // whether another page follows.
 func (c *Client) NotificationsPage(ctx context.Context, page int) ([]Notification, bool, error) {
-	if err := c.ready(); err != nil {
+	err := c.ready()
+	if err != nil {
 		return nil, false, err
 	}
 
-	opts := &gh.NotificationListOptions{ListOptions: gh.ListOptions{Page: page, PerPage: 50}}
+	opts := &gh.NotificationListOptions{Page: page, PerPage: 50}
+
 	items, resp, err := c.api.Activity.ListNotifications(ctx, opts)
 	if err != nil {
 		return nil, false, fmt.Errorf("github: fetch notifications page %d: %w", page, err)
@@ -134,23 +140,27 @@ func (c *Client) NotificationsPage(ctx context.Context, page int) ([]Notificatio
 	}
 
 	hasNext := resp != nil && resp.NextPage != 0
+
 	return out, hasNext, nil
 }
 
 // InboxPage lists the threads that are not marked done, read ones included.
 func (c *Client) InboxPage(ctx context.Context, page int) ([]Notification, bool, error) {
-	if err := c.ready(); err != nil {
+	err := c.ready()
+	if err != nil {
 		return nil, false, err
 	}
 
 	// go-github has no option for is_done yet...
 	path := fmt.Sprintf("notifications?all=true&is_done=false&per_page=50&page=%d", page)
+
 	req, err := c.api.NewRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("github: fetch inbox page %d: %w", page, err)
 	}
 
 	var items []*gh.Notification
+
 	resp, err := c.api.Do(req, &items)
 	if err != nil {
 		return nil, false, fmt.Errorf("github: fetch inbox page %d: %w", page, err)
@@ -167,11 +177,13 @@ func (c *Client) InboxPage(ctx context.Context, page int) ([]Notification, bool,
 // NotificationsHead returns the unread notification page count when GitHub
 // reports it, whether that count is known, and the newest unread thread.
 func (c *Client) NotificationsHead(ctx context.Context) (int, bool, *Notification, error) {
-	if err := c.ready(); err != nil {
+	err := c.ready()
+	if err != nil {
 		return 0, false, nil, err
 	}
 
-	opts := &gh.NotificationListOptions{ListOptions: gh.ListOptions{Page: 1, PerPage: 1}}
+	opts := &gh.NotificationListOptions{Page: 1, PerPage: 1}
+
 	items, resp, err := c.api.Activity.ListNotifications(ctx, opts)
 	if err != nil {
 		return 0, false, nil, fmt.Errorf("github: fetch notifications head: %w", err)
@@ -185,6 +197,7 @@ func (c *Client) NotificationsHead(ctx context.Context) (int, bool, *Notificatio
 	if resp != nil && resp.LastPage > 0 {
 		return resp.LastPage, true, &newest, nil
 	}
+
 	if resp == nil || resp.NextPage == 0 {
 		return len(items), true, &newest, nil
 	}
@@ -196,14 +209,19 @@ func toNotification(item *gh.Notification) Notification {
 	repo := item.GetRepository()
 
 	return Notification{
-		ID:             item.GetID(),
-		Reason:         item.GetReason(),
-		Unread:         item.GetUnread(),
-		UpdatedAt:      item.GetUpdatedAt().Time,
-		SubjectTitle:   item.GetSubject().GetTitle(),
-		SubjectType:    item.GetSubject().GetType(),
-		SubjectURL:     item.GetSubject().GetURL(),
-		HTMLURL:        subjectHTMLURL(repo.GetFullName(), repo.GetHTMLURL(), item.GetSubject().GetType(), item.GetSubject().URL),
+		ID:           item.GetID(),
+		Reason:       item.GetReason(),
+		Unread:       item.GetUnread(),
+		UpdatedAt:    item.GetUpdatedAt().Time,
+		SubjectTitle: item.GetSubject().GetTitle(),
+		SubjectType:  item.GetSubject().GetType(),
+		SubjectURL:   item.GetSubject().GetURL(),
+		HTMLURL: subjectHTMLURL(
+			repo.GetFullName(),
+			repo.GetHTMLURL(),
+			item.GetSubject().GetType(),
+			item.GetSubject().URL,
+		),
 		Repository:     repo.GetFullName(),
 		RepositoryURL:  repo.GetHTMLURL(),
 		OwnerAvatarURL: repo.GetOwner().GetAvatarURL(),

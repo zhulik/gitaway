@@ -48,9 +48,11 @@ func TestMergingAPullRequestDismissesEveryNotificationForIt(t *testing.T) {
 	client.PostJSON("/pull-request-merges", mergeBody("1")).AssertRedirect("/")
 
 	assertVisible(t, client, "2")
+
 	if gh.called("PUT /repos/acme/app/pulls/1/merge") != 1 {
 		t.Errorf("GitHub merges %v", gh.calls)
 	}
+
 	if len(gh.mergeMethods) != 1 || gh.mergeMethods[0] != "merge" {
 		t.Errorf("merge methods %v, want [merge]", gh.mergeMethods)
 	}
@@ -77,9 +79,11 @@ func TestMergeIsRejectedWhenTheNotificationCannotBeMerged(t *testing.T) {
 			response := client.PostJSON("/pull-request-merges", mergeBody("1")).AssertRedirect("/")
 
 			assertVisible(t, client, "1")
+
 			if response.Flash[string]("error") == "" {
 				t.Error("the page shows no error")
 			}
+
 			if len(gh.mergeMethods) != 0 {
 				t.Errorf("GitHub merge was attempted: %v", gh.mergeMethods)
 			}
@@ -90,14 +94,20 @@ func TestMergeIsRejectedWhenTheNotificationCannotBeMerged(t *testing.T) {
 func TestMergeIsRejectedWhenDraftIsUnknown(t *testing.T) {
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{})
+
 	created := client.Create(factories.Notification, siblingPullRequest("1", "1"))
-	if _, err := model.Query[models.Notification]().WhereEq("id", created.ID).Update(client.Context(), db.Values{"draft": nil}); err != nil {
+
+	_, err := model.Query[models.Notification]().
+		WhereEq("id", created.ID).
+		Update(client.Context(), db.Values{"draft": nil})
+	if err != nil {
 		t.Fatal(err)
 	}
 
 	response := client.PostJSON("/pull-request-merges", mergeBody(created.ID)).AssertRedirect("/")
 
 	assertVisible(t, client, created.ID)
+
 	if response.Flash[string]("error") == "" {
 		t.Error("the page shows no error")
 	}
@@ -112,6 +122,7 @@ func TestAFailedMergeKeepsTheNotifications(t *testing.T) {
 	response := client.PostJSON("/pull-request-merges", mergeBody("1")).AssertRedirect("/")
 
 	assertVisible(t, client, "1")
+
 	if response.Flash[string]("error") == "" {
 		t.Error("the page shows no error")
 	}
@@ -126,9 +137,11 @@ func TestAMergeThatGitHubDoesNotCompleteKeepsTheNotifications(t *testing.T) {
 	response := client.PostJSON("/pull-request-merges", mergeBody("1")).AssertRedirect("/")
 
 	assertVisible(t, client, "1")
+
 	if response.Flash[string]("error") == "" {
 		t.Error("the page shows no error")
 	}
+
 	if gh.called("PUT /repos/acme/app/pulls/1/merge") != 1 {
 		t.Errorf("GitHub merges %v", gh.calls)
 	}
@@ -139,6 +152,7 @@ func TestAnAlreadyMergedPullRequestDismissesItsNotifications(t *testing.T) {
 	gh := &fakeGitHub{threads: pullRequestThreads()[:1]}
 	useGitHub(t, client, gh)
 	syncNow(t, client, false)
+
 	gh.threads[0].Merged = true
 	gh.threads[0].State = "closed"
 
@@ -156,6 +170,7 @@ func TestGitHubAlreadyMergedDismissesTheNotifications(t *testing.T) {
 	client.PostJSON("/pull-request-merges", mergeBody("1")).AssertRedirect("/")
 
 	assertVisible(t, client)
+
 	if gh.called("PUT /repos/acme/app/pulls/1/merge") != 1 {
 		t.Errorf("GitHub merges %v", gh.calls)
 	}
@@ -170,6 +185,7 @@ func TestBatchMergeMergesEachOpenPullRequest(t *testing.T) {
 	client.PostJSON("/pull-request-merges", mergeBody("1", "2")).AssertRedirect("/")
 
 	assertVisible(t, client)
+
 	if len(gh.mergeMethods) != 2 {
 		t.Errorf("merge methods %v, want two merges", gh.mergeMethods)
 	}
@@ -191,9 +207,11 @@ func TestBatchMergeStopsAtTheFirstFailure(t *testing.T) {
 	response := client.PostJSON("/pull-request-merges", mergeBody("1", "2", "3")).AssertRedirect("/")
 
 	assertVisible(t, client, "2", "3")
+
 	if response.Flash[string]("error") == "" {
 		t.Error("the page shows no error")
 	}
+
 	if len(gh.mergeMethods) != 2 {
 		t.Errorf("merge attempts %v, want to stop after the second", gh.mergeMethods)
 	}
@@ -209,6 +227,7 @@ func TestBatchMergeOfTheSamePullRequestMergesOnce(t *testing.T) {
 	client.PostJSON("/pull-request-merges", mergeBody("1", sibling.ID)).AssertRedirect("/")
 
 	assertVisible(t, client)
+
 	if len(gh.mergeMethods) != 1 {
 		t.Errorf("merge methods %v, want one merge", gh.mergeMethods)
 	}
@@ -239,10 +258,13 @@ func TestAPullRequestWithoutDraftIsTriagedAgain(t *testing.T) {
 	useGitHub(t, client, gh)
 	syncNow(t, client, false)
 
-	if _, err := model.Query[models.Notification]().WhereEq("id", "1").Update(client.Context(), db.Values{"draft": nil}); err != nil {
+	_, err := model.Query[models.Notification]().WhereEq("id", "1").Update(client.Context(), db.Values{"draft": nil})
+	if err != nil {
 		t.Fatal(err)
 	}
+
 	gh.threads[0].Draft = false
+
 	syncNow(t, client, false)
 
 	client.AssertDatabaseHas("notifications", db.Values{"id": "1", "draft": false})

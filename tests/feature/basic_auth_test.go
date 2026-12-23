@@ -51,18 +51,23 @@ func TestBasicAuthAcceptsCorrectCredentialsAndSetsCookie(t *testing.T) {
 	if cookie == nil {
 		t.Fatal("expected gitaway_basic cookie")
 	}
+
 	if strings.Contains(cookie.Value, basicAuthPassword) {
 		t.Fatal("cookie must not contain the password")
 	}
+
 	if cookie.Path != "/" {
 		t.Errorf("cookie path = %q, want /", cookie.Path)
 	}
+
 	if cookie.Domain != "" {
 		t.Errorf("cookie domain = %q, want host-only", cookie.Domain)
 	}
+
 	if !cookie.HttpOnly {
 		t.Error("cookie should be HttpOnly")
 	}
+
 	if cookie.SameSite != http.SameSiteLaxMode {
 		t.Errorf("cookie SameSite = %v, want Lax", cookie.SameSite)
 	}
@@ -126,6 +131,7 @@ func TestBasicAuthStartupAllowsBothEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	t.Cleanup(func() { _ = app.Close() })
 }
 
@@ -134,13 +140,21 @@ func TestReverbBasicAuthCookieAndHeader(t *testing.T) {
 	reverb := reverbKernel(t, client)
 
 	issued := withBasicAuth(client, basicAuthUser, basicAuthPassword).Get("/").AssertOK()
+
 	cookie := issued.Cookie("gitaway_basic")
 	if cookie == nil {
 		t.Fatal("expected gitaway_basic cookie")
 	}
 
 	assertReverb(t, reverb, "/app/gitaway-local-key", "", nil, http.StatusUnauthorized)
-	assertReverb(t, reverb, "/app/gitaway-local-key", basicAuthHeader(basicAuthUser, basicAuthPassword), nil, http.StatusOK)
+	assertReverb(
+		t,
+		reverb,
+		"/app/gitaway-local-key",
+		basicAuthHeader(basicAuthUser, basicAuthPassword),
+		nil,
+		http.StatusOK,
+	)
 	assertReverb(t, reverb, "/app/gitaway-local-key", "", cookie, http.StatusOK)
 	assertReverb(t, reverb, "/apps/gitaway/events", "", nil, http.StatusOK)
 	assertReverb(t, reverb, "/up", "", nil, http.StatusOK)
@@ -202,16 +216,18 @@ func reverbKernel(t *testing.T, client *laraveltest.Client) http.Handler {
 func assertReverb(t *testing.T, handler http.Handler, path, authorization string, cookie *http.Cookie, want int) {
 	t.Helper()
 
-	req := httptest.NewRequest(http.MethodGet, path, nil)
+	req := httptest.NewRequest(http.MethodGet, path, http.NoBody)
 	if authorization != "" {
 		req.Header.Set("Authorization", authorization)
 	}
+
 	if cookie != nil {
 		req.AddCookie(cookie)
 	}
 
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
+
 	if rec.Code != want {
 		t.Errorf("%s: status %d, want %d", path, rec.Code, want)
 	}

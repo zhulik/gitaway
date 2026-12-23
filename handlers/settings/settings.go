@@ -49,6 +49,7 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+
 	previous := settings
 
 	err = model.Update(r, &settings, db.Values{
@@ -64,7 +65,8 @@ func Update(r *web.Request) *web.Response {
 		!previous.DismissClosedPullRequests && settings.DismissClosedPullRequests ||
 		!previous.DismissReadNotifications && settings.DismissReadNotifications
 	if enabled {
-		if err := jobs.DispatchCleanup(r); err != nil {
+		err := jobs.DispatchCleanup(r)
+		if err != nil {
 			return web.Fail(err)
 		}
 	}

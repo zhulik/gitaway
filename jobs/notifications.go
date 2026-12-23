@@ -14,6 +14,7 @@ var syncedColumns = []string{
 
 func toNotificationModels(items []github.Notification) []models.Notification {
 	out := make([]models.Notification, len(items))
+
 	for i, item := range items {
 		var subjectURL *string
 		if item.SubjectURL != "" {
@@ -35,5 +36,6 @@ func toNotificationModels(items []github.Notification) []models.Notification {
 			GitHubUpdatedAt: item.UpdatedAt,
 		}
 	}
+
 	return out
 }

@@ -31,7 +31,8 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := actions.IgnoreRepositories(broadcast.ToOthers(r), form.NotificationIDs); err != nil {
+	err = actions.IgnoreRepositories(broadcast.ToOthers(r), form.NotificationIDs)
+	if err != nil {
 		laravel.Report(r, err)
 		inertia.Flash(r, "error", "GitHub didn't accept every ignore. The repositories still listed here are not ignored.")
 	}

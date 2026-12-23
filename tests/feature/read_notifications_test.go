@@ -38,9 +38,12 @@ func TestEnablingTheReadRuleMarksReadThreadsDone(t *testing.T) {
 
 	client.PutJSON("/settings", map[string]any{"dismissReadNotifications": true}).AssertRedirect("/settings")
 
-	if gh.called("DELETE /notifications/threads/1") != 1 || gh.called("DELETE /notifications/threads/2") != 1 || gh.called("DELETE") != 2 {
+	if gh.called("DELETE /notifications/threads/1") != 1 ||
+		gh.called("DELETE /notifications/threads/2") != 1 ||
+		gh.called("DELETE") != 2 {
 		t.Errorf("only threads 1 and 2 should be marked done, got %v", gh.calls)
 	}
+
 	assertVisible(t, client, "3")
 	client.Get("/settings").
 		AssertProp("settings.dismissReadNotifications", true).
@@ -54,9 +57,12 @@ func TestSyncsMarkThreadsReadLaterDone(t *testing.T) {
 	client.PutJSON("/settings", map[string]any{"dismissReadNotifications": true})
 
 	gh.threads = []fakeThread{{ID: "1", UpdatedAt: base, Read: true}}
+
 	client.Travel(30 * time.Minute)
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
 	gh.threads = []fakeThread{{ID: "2", UpdatedAt: base, Read: true}}
+
 	client.Travel(30 * time.Minute)
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
 

@@ -2,12 +2,13 @@ package migrations
 
 import (
 	"context"
+	"fmt"
 
 	"go.laravel.com/schema"
 )
 
 func createNotificationsTable(ctx context.Context) error {
-	return schema.Create(ctx, "notifications", func(table *schema.Blueprint) {
+	err := schema.Create(ctx, "notifications", func(table *schema.Blueprint) {
 		table.String("id").Primary()
 		table.String("reason")
 		table.Boolean("unread")
@@ -21,4 +22,9 @@ func createNotificationsTable(ctx context.Context) error {
 		table.Timestamp("github_updated_at").Index()
 		table.Timestamps()
 	})
+	if err != nil {
+		return fmt.Errorf("create notifications table: %w", err)
+	}
+
+	return nil
 }

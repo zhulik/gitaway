@@ -27,17 +27,17 @@ type Subject struct {
 }
 
 type subjectUser struct {
-	ID        int64  `json:"id"`
 	Login     string `json:"login"`
 	AvatarURL string `json:"avatar_url"`
+	ID        int64  `json:"id"`
 }
 
 type subjectPayload struct {
 	User     *subjectUser `json:"user"`
 	Author   *subjectUser `json:"author"`
+	MergedAt *time.Time   `json:"merged_at"`
 	State    string       `json:"state"`
 	Merged   bool         `json:"merged"`
-	MergedAt *time.Time   `json:"merged_at"`
 	Draft    bool         `json:"draft"`
 }
 
@@ -45,7 +45,8 @@ type subjectPayload struct {
 // so the token is never sent to a host named by a notification. Reading draft
 // from the pull request payload was implemented as part of PLAN-0001.
 func (c *Client) Subject(ctx context.Context, subjectURL string) (Subject, error) {
-	if err := c.ready(); err != nil {
+	err := c.ready()
+	if err != nil {
 		return Subject{}, err
 	}
 
@@ -60,7 +61,9 @@ func (c *Client) Subject(ctx context.Context, subjectURL string) (Subject, error
 	}
 
 	var payload subjectPayload
-	if _, err := c.api.Do(req, &payload); err != nil {
+
+	_, err = c.api.Do(req, &payload)
+	if err != nil {
 		if isPermanent(err) {
 			return Subject{}, fmt.Errorf("%w: %s", ErrSubjectUnavailable, parsed.Path)
 		}

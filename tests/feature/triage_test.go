@@ -23,7 +23,12 @@ func TestSyncStoresWhoOpenedTheSubject(t *testing.T) {
 	syncNow(t, client, false)
 
 	assertVisible(t, client, "1", "2")
-	client.AssertDatabaseHas("notifications", db.Values{"id": "1", "author_id": 7, "author_login": "user-7", "subject_state": "open"})
+	client.AssertDatabaseHas("notifications", db.Values{
+		"id":            "1",
+		"author_id":     7,
+		"author_login":  "user-7",
+		"subject_state": "open",
+	})
 	client.AssertDatabaseHas("notifications", db.Values{"id": "2", "author_id": nil})
 	client.Get("/").AssertProp("viewerId", viewerID)
 }
@@ -39,10 +44,12 @@ func TestIgnoringAnAuthorAppliesToOldAndNewThreads(t *testing.T) {
 	assertVisible(t, client, "3")
 
 	gh.threads = append(gh.threads, fakeThread{ID: "9", UpdatedAt: base.Add(time.Hour), Reason: "review_requested"})
+
 	syncNow(t, client, false)
 
 	assertVisible(t, client, "3")
 	client.AssertDatabaseCount("notifications", 1)
+
 	if gh.called("DELETE /notifications/threads/9") != 1 {
 		t.Error("the new thread was not marked done")
 	}
@@ -50,8 +57,11 @@ func TestIgnoringAnAuthorAppliesToOldAndNewThreads(t *testing.T) {
 
 func TestUnignoringAnAuthor(t *testing.T) {
 	client := tests.New(t)
+
 	author := models.IgnoredAuthor{GitHubID: 7, Login: "dependabot[bot]"}
-	if err := model.Create(client.Context(), &author); err != nil {
+
+	err := model.Create(client.Context(), &author)
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -100,6 +110,7 @@ func TestAFailedLookupIsRetriedByTheNextSync(t *testing.T) {
 	assertVisible(t, client)
 
 	gh.failSubjects = false
+
 	syncNow(t, client, false)
 	assertVisible(t, client, "1")
 }
@@ -131,6 +142,7 @@ func TestRowsFromBeforeTriageAreBackfilled(t *testing.T) {
 	client.AssertDatabaseHas("notifications", db.Values{"id": "1", "author_id": 100})
 	gh.requests.Store(0)
 	syncNow(t, client, false)
+
 	if got := gh.requests.Load(); got != 1 {
 		t.Errorf("the sync after the backfill cost %d requests, want 1", got)
 	}
@@ -164,6 +176,7 @@ func TestSyncSkipsMergedPullRequestsWhenEnabled(t *testing.T) {
 	syncNow(t, client, false)
 
 	assertVisible(t, client, "2", "3", "4")
+
 	if gh.called("DELETE /notifications/threads/1") != 1 {
 		t.Error("the merged pull request was not marked done")
 	}
@@ -174,6 +187,7 @@ func TestEnablingTheMergedRuleCleansTheList(t *testing.T) {
 	gh := &fakeGitHub{threads: mergedThreads()}
 	useGitHub(t, client, gh)
 	syncNow(t, client, false)
+
 	gh.threads[3].Merged = true
 
 	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true}).AssertRedirect("/settings")
@@ -191,6 +205,7 @@ func TestTheFullSyncCatchesALaterMerge(t *testing.T) {
 	assertVisible(t, client, "4")
 
 	gh.threads[0].Merged = true
+
 	client.Travel(30 * time.Minute)
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
 
@@ -209,6 +224,7 @@ func TestReadMergedPullRequestsLeaveTheGitHubInbox(t *testing.T) {
 	useGitHub(t, client, gh)
 
 	client.Post("/notifications/sync", nil)
+
 	if gh.called("DELETE") != 0 {
 		t.Fatal("threads were marked done while the rule was off")
 	}
@@ -225,7 +241,15 @@ func TestRefreshMarksReadMergedPullRequestsDone(t *testing.T) {
 	gh := &fakeGitHub{}
 	useGitHub(t, client, gh)
 	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
-	gh.threads = []fakeThread{{ID: "1", UpdatedAt: base, Type: "PullRequest", Reason: "subscribed", Merged: true, Read: true}}
+
+	gh.threads = []fakeThread{{
+		ID:        "1",
+		UpdatedAt: base,
+		Type:      "PullRequest",
+		Reason:    "subscribed",
+		Merged:    true,
+		Read:      true,
+	}}
 
 	client.Travel(30 * time.Minute)
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
@@ -244,6 +268,7 @@ func TestAMergeIsFoundOnceItsRepositoryBecomesReadable(t *testing.T) {
 	assertVisible(t, client, "1")
 
 	gh.missingSubjects = nil
+
 	client.Attempt(jobs.DismissFinishedPullRequests{}).AssertSucceeded()
 
 	assertVisible(t, client)
@@ -266,11 +291,21 @@ func TestClosedPullRequestsLeaveOnlyWhenTheirRuleIsOn(t *testing.T) {
 	client.PutJSON("/settings", map[string]any{"dismissClosedPullRequests": true}).AssertRedirect("/settings")
 
 	assertVisible(t, client, "2", "3", "4", "5")
-	if gh.called("DELETE /notifications/threads/1") != 1 || gh.called("DELETE /notifications/threads/6") != 1 || gh.called("DELETE") != 2 {
+
+	if gh.called("DELETE /notifications/threads/1") != 1 ||
+		gh.called("DELETE /notifications/threads/6") != 1 ||
+		gh.called("DELETE") != 2 {
 		t.Errorf("only threads 1 and 6 should be marked done, got %v", gh.calls)
 	}
 
-	gh.threads = append(gh.threads, fakeThread{ID: "7", UpdatedAt: base.Add(time.Minute), Type: "PullRequest", Reason: "subscribed", State: "closed"})
+	gh.threads = append(gh.threads, fakeThread{
+		ID:        "7",
+		UpdatedAt: base.Add(time.Minute),
+		Type:      "PullRequest",
+		Reason:    "subscribed",
+		State:     "closed",
+	})
+
 	syncNow(t, client, false)
 	assertVisible(t, client, "2", "3", "4", "5")
 }

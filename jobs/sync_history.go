@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -30,10 +31,14 @@ func startSync(ctx context.Context, full bool) (*models.NotificationSync, error)
 		StartedAt: date.Now(ctx),
 		Details:   db.NewJSON(models.EmptySyncDetails()),
 	}
-	if err := model.Create(ctx, &record); err != nil {
-		return nil, err
+
+	err := model.Create(ctx, &record)
+	if err != nil {
+		return nil, fmt.Errorf("create notification sync: %w", err)
 	}
-	if err := announceSyncs(ctx); err != nil {
+
+	err = announceSyncs(ctx)
+	if err != nil {
 		return nil, err
 	}
 
@@ -49,26 +54,34 @@ func recentSyncFinished(ctx context.Context) (bool, error) {
 	if db.IsNotFound(err) {
 		return false, nil
 	}
+
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("load last finished sync: %w", err)
 	}
 
 	return date.Now(ctx).Sub(*last.FinishedAt) < syncSkipWithin, nil
 }
 
 func lastFullSync(ctx context.Context) (models.NotificationSync, error) {
-	return model.Query[models.NotificationSync]().
+	sync, err := model.Query[models.NotificationSync]().
 		Scope(models.Full).
 		Scope(models.Finished).
 		OrderByDesc("finished_at").
 		OrderByDesc("id").
 		First(ctx)
+	if err != nil {
+		return models.NotificationSync{}, fmt.Errorf("load last full sync: %w", err)
+	}
+
+	return sync, nil
 }
 
 func saveSync(ctx context.Context, record *models.NotificationSync) error {
 	ctx = context.WithoutCancel(ctx)
-	if err := model.Save(ctx, record); err != nil {
-		return err
+
+	err := model.Save(ctx, record)
+	if err != nil {
+		return fmt.Errorf("save notification sync: %w", err)
 	}
 
 	return announceSyncs(ctx)
@@ -77,7 +90,9 @@ func saveSync(ctx context.Context, record *models.NotificationSync) error {
 func finishSync(ctx context.Context, record *models.NotificationSync, status, message string) error {
 	now := date.Now(ctx)
 	record.Status = status
+
 	record.FinishedAt = &now
+
 	if message == "" {
 		record.Error = nil
 	} else {
@@ -89,24 +104,33 @@ func finishSync(ctx context.Context, record *models.NotificationSync, status, me
 
 func discardSync(ctx context.Context, record *models.NotificationSync) error {
 	ctx = context.WithoutCancel(ctx)
-	if err := model.Delete(ctx, record); err != nil {
-		return err
+
+	err := model.Delete(ctx, record)
+	if err != nil {
+		return fmt.Errorf("delete notification sync: %w", err)
 	}
 
 	return announceSyncs(ctx)
 }
 
 func announceSyncs(ctx context.Context) error {
-	return event.Dispatch(ctx, events.NotificationSyncsChanged{})
+	err := event.Dispatch(ctx, events.NotificationSyncsChanged{})
+	if err != nil {
+		return fmt.Errorf("announce sync changes: %w", err)
+	}
+
+	return nil
 }
 
 func shortError(err error) string {
 	if err == nil {
 		return ""
 	}
+
 	if _, ok := errors.AsType[*cache.LockTimeoutError](err); ok {
 		return "timed out waiting for the sync lock"
 	}
+
 	if errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled) {
 		return "sync timed out"
 	}
@@ -124,8 +148,12 @@ func PruneNotificationSyncs(ctx context.Context) error {
 	deleted, err := model.Query[models.NotificationSync]().
 		WhereLt("started_at", date.Now(ctx).Add(-7*24*time.Hour)).
 		Delete(ctx)
-	if err != nil || deleted == 0 {
-		return err
+	if err != nil {
+		return fmt.Errorf("prune notification syncs: %w", err)
+	}
+
+	if deleted == 0 {
+		return nil
 	}
 
 	return announceSyncs(ctx)

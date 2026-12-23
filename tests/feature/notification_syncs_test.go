@@ -27,6 +27,7 @@ func TestSyncRecordsImportedThreads(t *testing.T) {
 	if sync.Status != models.SyncSucceeded || !sync.Full {
 		t.Fatalf("sync = %+v, want a succeeded full run", sync)
 	}
+
 	if got := sync.Details.V.Imported; len(got) != 2 {
 		t.Fatalf("imported %v, want 2 threads", got)
 	}
@@ -52,10 +53,12 @@ func TestEmptyFullSweepIsKept(t *testing.T) {
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
 
 	client.AssertDatabaseCount("notification_syncs", 2)
+
 	sync := latestSync(t, client)
 	if !sync.Full || sync.Status != models.SyncSucceeded {
 		t.Fatalf("sync = %+v, want a kept empty full sweep", sync)
 	}
+
 	if sync.Details.V.Worked() {
 		t.Fatalf("empty sweep recorded work: %+v", sync.Details.V)
 	}
@@ -78,15 +81,19 @@ func TestLockTimeoutKeepsAFailedSync(t *testing.T) {
 	useGitHub(t, client, &fakeGitHub{})
 
 	lock := cache.Lock("notifications:sync", time.Minute)
+
 	acquired, err := lock.Acquire(client.Context())
 	if err != nil || !acquired {
 		t.Fatalf("could not hold the sync lock: acquired=%v err=%v", acquired, err)
 	}
+
 	t.Cleanup(func() { _, _ = lock.Release(client.Context()) })
 
 	ctx, cancel := context.WithTimeout(client.Context(), 300*time.Millisecond)
 	defer cancel()
-	if err := (jobs.SyncNotifications{}).Handle(ctx); err == nil {
+
+	err = (jobs.SyncNotifications{}).Handle(ctx)
+	if err == nil {
 		t.Fatal("expected the sync to fail while the lock was held")
 	}
 
@@ -103,15 +110,18 @@ func TestLeftoverTriageOnlyIsRecorded(t *testing.T) {
 	syncNow(t, client, false)
 
 	gh.failSubjects = false
+
 	syncNow(t, client, false)
 
 	sync := latestSync(t, client)
 	if sync.Status != models.SyncSucceeded || sync.Full {
 		t.Fatalf("sync = %+v, want a kept incremental triage run", sync)
 	}
+
 	if sync.Details.V.Worked() {
 		t.Fatalf("triage-only run recorded fetch work: %+v", sync.Details.V)
 	}
+
 	assertVisible(t, client, "1")
 }
 
@@ -135,10 +145,12 @@ func TestRefreshIgnoresTheSkipAndAlwaysSweeps(t *testing.T) {
 	client.From("/").Post("/notifications/sync", nil).AssertRedirect("/")
 
 	client.AssertDatabaseCount("notification_syncs", 2)
+
 	sync := latestSync(t, client)
 	if !sync.Full {
 		t.Fatal("refresh did not record a full sweep")
 	}
+
 	if got := gh.requests.Load(); got < 1 {
 		t.Fatal("refresh did not talk to GitHub")
 	}
@@ -150,12 +162,14 @@ func TestFailedFullSweepStillCountsForTheThirtyMinuteClock(t *testing.T) {
 	useGitHub(t, client, gh)
 
 	client.Attempt(jobs.SyncNotifications{}).AssertFailed()
+
 	failed := latestSync(t, client)
 	if !failed.Full || failed.Status != models.SyncFailed {
 		t.Fatalf("sync = %+v, want a failed full sweep", failed)
 	}
 
 	gh.failPage = 0
+
 	client.Travel(11 * time.Second)
 	gh.requests.Store(0)
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
@@ -164,12 +178,14 @@ func TestFailedFullSweepStillCountsForTheThirtyMinuteClock(t *testing.T) {
 	if sync.Full {
 		t.Fatal("the next scheduled run swept again before 30 minutes")
 	}
+
 	if got := gh.requests.Load(); got != 2 {
 		t.Fatalf("incremental catch-up cost %d requests, want 2", got)
 	}
 
 	client.Travel(30 * time.Minute)
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+
 	if !latestSync(t, client).Full {
 		t.Fatal("a full sweep did not run after 30 minutes")
 	}
@@ -187,9 +203,11 @@ func TestCleanupRunsAfterASyncThatChangedTheInbox(t *testing.T) {
 	if len(sync.Details.V.Dismissed) == 0 {
 		t.Fatal("cleanup did not record dismissed threads")
 	}
+
 	if gh.called("DELETE /notifications/threads/1") != 1 {
 		t.Errorf("this run's dismissal was not marked done, got %v", gh.calls)
 	}
+
 	if len(sync.Details.V.MarkedDone) == 0 {
 		t.Fatal("markedDone was empty")
 	}
@@ -204,14 +222,17 @@ func TestQuietThirtyMinuteFullSyncStillCleansUp(t *testing.T) {
 	assertVisible(t, client, "4")
 
 	gh.threads[0].Merged = true
+
 	client.Travel(30 * time.Minute)
 	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
 
 	assertVisible(t, client)
+
 	sync := latestSync(t, client)
 	if !sync.Full {
 		t.Fatal("the 30-minute run was not a full sweep")
 	}
+
 	if len(sync.Details.V.Dismissed) == 0 {
 		t.Fatal("quiet full sync did not clean up")
 	}
@@ -226,6 +247,7 @@ func TestEmptyRefreshDoesNotCleanUp(t *testing.T) {
 	assertVisible(t, client, "4")
 
 	gh.threads[0].Merged = true
+
 	client.Post("/notifications/sync", nil)
 
 	assertVisible(t, client, "4")
@@ -236,6 +258,7 @@ func TestEnablingACleanupRuleDoesNotWriteASyncRow(t *testing.T) {
 	gh := &fakeGitHub{threads: mergedThreads()}
 	useGitHub(t, client, gh)
 	syncNow(t, client, false)
+
 	before, err := model.Query[models.NotificationSync]().Count(client.Context())
 	if err != nil {
 		t.Fatal(err)
@@ -247,9 +270,11 @@ func TestEnablingACleanupRuleDoesNotWriteASyncRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+
 	if after != before {
 		t.Fatalf("settings cleanup wrote a sync row: before=%d after=%d", before, after)
 	}
+
 	assertVisible(t, client, "2", "3", "4")
 }
 
@@ -273,11 +298,13 @@ func TestSyncMarksOnlyItsOwnDismissalsDone(t *testing.T) {
 			t.Fatal("the sync claimed a user Done leftover")
 		}
 	}
+
 	for _, id := range sync.Details.V.MarkedDone {
 		if id == "2" {
 			t.Fatal("the sync marked a user Done leftover as its own")
 		}
 	}
+
 	if gh.called("DELETE /notifications/threads/1") != 1 {
 		t.Errorf("this run's dismissal was not marked done, got %v", gh.calls)
 	}
@@ -293,7 +320,8 @@ func TestNotificationSyncsArePrunedAfterSevenDays(t *testing.T) {
 	})
 	kept := client.Create(factories.NotificationSync)
 
-	if err := jobs.PruneNotificationSyncs(client.Context()); err != nil {
+	err := jobs.PruneNotificationSyncs(client.Context())
+	if err != nil {
 		t.Fatal(err)
 	}
 
@@ -336,9 +364,11 @@ func TestSyncJobDoesNotRetryAndTimesOutAtFiftySeconds(t *testing.T) {
 	if opts.Tries != 1 {
 		t.Fatalf("Tries = %d, want 1", opts.Tries)
 	}
+
 	if opts.Timeout != 50*time.Second {
 		t.Fatalf("Timeout = %s, want 50s", opts.Timeout)
 	}
+
 	if opts.UniqueFor != 0 {
 		t.Fatalf("UniqueFor = %s, want uniqueness disabled", opts.UniqueFor)
 	}

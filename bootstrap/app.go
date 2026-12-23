@@ -1,6 +1,8 @@
 package bootstrap
 
 import (
+	"fmt"
+
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
@@ -32,9 +34,11 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Register: func(app *laravel.Registrar) error {
-			if err := basicauth.Check(app.Env()); err != nil {
-				return err
+			err := basicauth.Check(app.Env())
+			if err != nil {
+				return fmt.Errorf("check basic auth: %w", err)
 			}
+
 			if basicauth.Load(app.Env()).Enabled() {
 				app.Middleware(func(m *laravel.Middleware) {
 					m.Global.Append(basicauth.HTTP{})

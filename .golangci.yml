@@ -1,3 +1,172 @@
 version: '2'
 linters:
-    default: standard
+    default: all
+    disable:
+        - depguard
+        - exhaustruct
+        - gomodguard
+        - wsl
+        # Enable later, one by one:
+        - contextcheck
+        - cyclop
+        - embeddedstructfieldcheck
+        - err113
+        - errchkjson
+        - exhaustruct_v5
+        - funcorder
+        - funlen
+        - gochecknoglobals
+        - gocognit
+        - goconst
+        - gocritic
+        - gosec
+        - govet
+        - ireturn
+        - maintidx
+        - mnd
+        - noctx
+        - paralleltest
+        - revive
+        - thelper
+        - unparam
+        - varnamelen
+    settings:
+        gocritic:
+            enable-all: true
+        govet:
+            enable-all: true
+        revive:
+            enable-all-rules: true
+            rules:
+                - name: add-constant
+                  disabled: true
+                - name: atomic
+                  disabled: true
+                - name: bare-return
+                  disabled: true
+                - name: bool-literal-in-expr
+                  disabled: true
+                - name: cognitive-complexity
+                  disabled: true
+                - name: comment-spacings
+                  disabled: true
+                - name: confusing-results
+                  disabled: true
+                - name: constant-logical-expr
+                  disabled: true
+                - name: context-keys-type
+                  disabled: true
+                - name: cyclomatic
+                  disabled: true
+                - name: dot-imports
+                  disabled: true
+                - name: duplicated-imports
+                  disabled: true
+                - name: empty-block
+                  disabled: true
+                - name: empty-lines
+                  disabled: true
+                - name: error-strings
+                  disabled: true
+                - name: exported
+                  disabled: true
+                - name: file-header
+                  disabled: true
+                - name: function-length
+                  disabled: true
+                - name: identical-branches
+                  disabled: true
+                - name: identical-ifelseif-branches
+                  disabled: true
+                - name: identical-ifelseif-conditions
+                  disabled: true
+                - name: identical-switch-branches
+                  disabled: true
+                - name: identical-switch-conditions
+                  disabled: true
+                - name: import-shadowing
+                  disabled: true
+                - name: line-length-limit
+                  disabled: true
+                - name: marshal-receiver
+                  disabled: true
+                - name: max-control-nesting
+                  disabled: true
+                - name: package-comments
+                  disabled: true
+                - name: range-val-address
+                  disabled: true
+                - name: range-val-in-closure
+                  disabled: true
+                - name: redefines-builtin-id
+                  disabled: true
+                - name: redundant-build-tag
+                  disabled: true
+                - name: string-of-int
+                  disabled: true
+                - name: struct-tag
+                  disabled: true
+                - name: unchecked-type-assertion
+                  disabled: true
+                - name: unhandled-error
+                  disabled: true
+                - name: unnecessary-format
+                  disabled: true
+                - name: unnecessary-stmt
+                  disabled: true
+                - name: unreachable-code
+                  disabled: true
+                - name: unused-parameter
+                  disabled: true
+                - name: unused-receiver
+                  disabled: true
+                - name: use-any
+                  disabled: true
+                - name: use-fmt-print
+                  disabled: true
+                - name: use-slices-concat
+                  disabled: true
+                - name: use-slices-sort
+                  disabled: true
+                - name: use-waitgroup-go
+                  disabled: true
+                - name: useless-break
+                  disabled: true
+                - name: useless-fallthrough
+                  disabled: true
+                - name: var-declaration
+                  disabled: true
+                - name: var-naming
+                  disabled: true
+                - name: waitgroup-by-value
+                  disabled: true
+        staticcheck:
+            checks:
+                - all
+        testifylint:
+            enable-all: true
+        tagliatelle:
+            case:
+                rules:
+                    json: camel
+                ignored-fields:
+                    - AvatarURL
+                    - CreatedAt
+                    - EmailVerifiedAt
+                    - MergedAt
+                    - Method
+                    - UpdatedAt
+        varnamelen:
+            ignore-decls:
+                - r *web.Request
+                - r *http.Request
+                - gh *github.Client
+                - gh *fakeGitHub
+        wsl_v5:
+            allow-first-in-block: true
+            allow-whole-block: false
+            branch-max-lines: 2
+issues:
+    max-issues-per-linter: 0
+    max-same-issues: 0
+    uniq-by-line: false

@@ -29,7 +29,8 @@ type mergeRequest struct {
 // only the path of subjectURL, so the token is never sent to a host named by
 // a notification. Was implemented as part of PLAN-0001.
 func (c *Client) MergePullRequest(ctx context.Context, subjectURL string) error {
-	if err := c.ready(); err != nil {
+	err := c.ready()
+	if err != nil {
 		return err
 	}
 
@@ -41,18 +42,21 @@ func (c *Client) MergePullRequest(ctx context.Context, subjectURL string) error 
 	return c.write(ctx, func() error {
 		req, err := c.api.NewRequest(ctx, http.MethodPut, path+"/merge", mergeRequest{Method: "merge"})
 		if err != nil {
-			return err
+			return fmt.Errorf("github: merge %s: %w", path, err)
 		}
 
 		// GitHub can answer 2xx with merged false, so status alone is not success...
 		var result gh.PullRequestMergeResult
-		if _, err := c.api.Do(req, &result); err != nil {
+
+		_, err = c.api.Do(req, &result)
+		if err != nil {
 			if alreadyMerged(err) {
 				return ErrAlreadyMerged
 			}
 
 			return fmt.Errorf("github: merge %s: %w", path, err)
 		}
+
 		if result.Merged == nil || !*result.Merged {
 			return fmt.Errorf("github: merge %s: %w", path, ErrNotMerged)
 		}
@@ -74,7 +78,9 @@ func pullRequestPath(subjectURL string) (string, error) {
 	if len(parts) != 5 || parts[0] != "repos" || parts[3] != "pulls" {
 		return "", fmt.Errorf("github: %q is not a pull request URL", subjectURL)
 	}
-	if _, err := strconv.Atoi(parts[4]); err != nil {
+
+	_, err = strconv.Atoi(parts[4])
+	if err != nil {
 		return "", fmt.Errorf("github: %q is not a pull request URL", subjectURL)
 	}
 

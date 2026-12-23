@@ -23,6 +23,7 @@ func (HTTP) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	res := next(r)
+
 	c, err := issueCookie(r, creds)
 	if err != nil {
 		return web.Fail(err)

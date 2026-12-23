@@ -3,6 +3,7 @@ package actions
 import (
 	"context"
 	"errors"
+	"fmt"
 	"slices"
 	"time"
 
@@ -34,21 +35,28 @@ func IgnoreRepositories(ctx context.Context, notificationIDs []string) error {
 		OrderBy("repository").
 		Pluck[string](ctx, "repository")
 	if err != nil {
-		return err
+		return fmt.Errorf("list repositories to ignore: %w", err)
 	}
 
 	gh := services.From(ctx).GitHub
+
 	var failures error
+
 	for _, name := range slices.Compact(names) {
-		if err := gh.IgnoreRepository(ctx, name); err != nil {
+		err := gh.IgnoreRepository(ctx, name)
+		if err != nil {
 			failures = errors.Join(failures, err)
+
 			if github.IsRateLimited(err) || ctx.Err() != nil {
 				break
 			}
+
 			continue
 		}
-		if _, err := Dismiss(ctx, model.Query[models.Notification]().WhereEq("repository", name)); err != nil {
-			return err
+
+		_, err = Dismiss(ctx, model.Query[models.Notification]().WhereEq("repository", name))
+		if err != nil {
+			return fmt.Errorf("dismiss ignored repository %s: %w", name, err)
 		}
 	}
 
@@ -62,24 +70,27 @@ func IgnoreAuthor(ctx context.Context, notificationID string) error {
 	if db.IsNotFound(err) {
 		return ErrUnknownAuthor
 	}
+
 	if err != nil {
-		return err
+		return fmt.Errorf("find notification %s: %w", notificationID, err)
 	}
+
 	if notification.AuthorID == nil || notification.AuthorLogin == nil {
 		return ErrUnknownAuthor
 	}
 
 	viewer, err := Viewer(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("look up github viewer: %w", err)
 	}
+
 	if viewer.ID == *notification.AuthorID {
 		return ErrOwnAuthor
 	}
 
 	now := date.Now(ctx)
 
-	return db.Transaction(ctx, func(ctx context.Context) error {
+	err = db.Transaction(ctx, func(ctx context.Context) error {
 		_, err := db.Table("ignored_authors").InsertOrIgnore(ctx, db.Values{
 			"github_id":  *notification.AuthorID,
 			"login":      *notification.AuthorLogin,
@@ -88,26 +99,42 @@ func IgnoreAuthor(ctx context.Context, notificationID string) error {
 			"updated_at": now,
 		})
 		if err != nil {
-			return err
+			return fmt.Errorf("ignore author %d: %w", *notification.AuthorID, err)
 		}
-		if _, err := Dismiss(ctx, model.Query[models.Notification]().WhereEq("author_id", *notification.AuthorID)); err != nil {
-			return err
+
+		_, err = Dismiss(ctx, model.Query[models.Notification]().WhereEq("author_id", *notification.AuthorID))
+		if err != nil {
+			return fmt.Errorf("dismiss ignored author %d: %w", *notification.AuthorID, err)
 		}
 
 		return announceDismissal(ctx)
 	})
+	if err != nil {
+		return fmt.Errorf("ignore author: %w", err)
+	}
+
+	return nil
 }
 
 // Viewer returns the account the token belongs to.
 func Viewer(ctx context.Context) (github.User, error) {
-	return cache.Remember(ctx, githubViewer, 24*time.Hour, services.From(ctx).GitHub.Viewer)
+	viewer, err := cache.Remember(ctx, githubViewer, 24*time.Hour, services.From(ctx).GitHub.Viewer)
+	if err != nil {
+		return github.User{}, fmt.Errorf("remember github viewer: %w", err)
+	}
+
+	return viewer, nil
 }
 
 // CachedViewerID returns nil until a sync has looked the viewer up, so pages
 // never wait for GitHub.
 func CachedViewerID(ctx context.Context) (*int64, error) {
 	viewer, ok, err := cache.Get[github.User](ctx, githubViewer)
-	if err != nil || !ok {
+	if err != nil {
+		return nil, fmt.Errorf("read cached github viewer: %w", err)
+	}
+
+	if !ok {
 		return nil, err
 	}
 

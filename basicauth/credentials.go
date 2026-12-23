@@ -38,6 +38,7 @@ func Check(env *config.Env) error {
 	if creds.Username == "" && creds.Password != "" {
 		return errors.New("BASIC_AUTH_USERNAME is not set")
 	}
+
 	if creds.Password == "" && creds.Username != "" {
 		return errors.New("BASIC_AUTH_PASSWORD is not set")
 	}

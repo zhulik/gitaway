@@ -38,8 +38,12 @@ func (j DismissFinishedPullRequests) UniqueID() string {
 // the thread, and to read ones that are still in GitHub's inbox.
 func (DismissFinishedPullRequests) Handle(ctx context.Context) error {
 	settings, err := models.CurrentSettings(ctx)
-	if err != nil || !settings.DismissMergedPullRequests && !settings.DismissClosedPullRequests {
-		return err
+	if err != nil {
+		return fmt.Errorf("load settings: %w", err)
+	}
+
+	if !settings.DismissMergedPullRequests && !settings.DismissClosedPullRequests {
+		return nil
 	}
 
 	gh := services.From(ctx).GitHub
@@ -49,18 +53,25 @@ func (DismissFinishedPullRequests) Handle(ctx context.Context) error {
 
 // finishedPullRequests returns the IDs of the notifications whose pull request
 // a rule in settings dismisses in its current state.
-func finishedPullRequests(ctx context.Context, gh *github.Client, settings models.Settings, notifications []models.Notification) ([]string, error) {
+func finishedPullRequests(
+	ctx context.Context,
+	gh *github.Client,
+	settings models.Settings,
+	notifications []models.Notification,
+) ([]string, error) {
 	candidates := slices.DeleteFunc(notifications, func(notification models.Notification) bool {
 		return notification.SubjectType != models.SubjectPullRequest ||
 			notification.SubjectURL == nil ||
 			notification.IsDirectRequest()
 	})
+
 	found, err := lookUpSubjects(ctx, gh, candidates)
 	if err != nil {
 		return nil, err
 	}
 
 	var finished []string
+
 	for _, l := range found {
 		if l.done && dismissesPullRequest(settings, l.notification, l.subject) {
 			finished = append(finished, l.notification.ID)

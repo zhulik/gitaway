@@ -2,12 +2,13 @@ package migrations
 
 import (
 	"context"
+	"fmt"
 
 	"go.laravel.com/schema"
 )
 
 func createNotificationSyncsTable(ctx context.Context) error {
-	return schema.Create(ctx, "notification_syncs", func(table *schema.Blueprint) {
+	err := schema.Create(ctx, "notification_syncs", func(table *schema.Blueprint) {
 		table.ID()
 		table.Boolean("full").Default(false)
 		table.String("status")
@@ -20,4 +21,9 @@ func createNotificationSyncsTable(ctx context.Context) error {
 		table.Index("started_at")
 		table.Index("full", "finished_at")
 	})
+	if err != nil {
+		return fmt.Errorf("create notification syncs table: %w", err)
+	}
+
+	return nil
 }

@@ -2,6 +2,7 @@ package notificationsyncs
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"go.laravel.com/date"
@@ -19,23 +20,23 @@ import (
 const syncsPerPage = 25
 
 type syncSummary struct {
-	ID         int64      `json:"id"`
-	Full       bool       `json:"full"`
-	Status     string     `json:"status"`
 	StartedAt  time.Time  `json:"startedAt"`
 	FinishedAt *time.Time `json:"finishedAt"`
 	DurationMs *int64     `json:"durationMs"`
 	Error      *string    `json:"error"`
+	Status     string     `json:"status"`
+	ID         int64      `json:"id"`
 	Imported   int        `json:"imported"`
 	Updated    int        `json:"updated"`
 	Removed    int        `json:"removed"`
 	Dismissed  int        `json:"dismissed"`
 	MarkedDone int        `json:"markedDone"`
+	Full       bool       `json:"full"`
 }
 
 type syncDetail struct {
-	syncSummary
 	Details models.NotificationSyncDetails `json:"details"`
+	syncSummary
 }
 
 // Index renders the paginated sync history.
@@ -49,10 +50,11 @@ func Index(r *web.Request) *web.Response {
 				OrderByDesc("id").
 				Paginate(r, r.Page(syncsPerPage))
 			if err != nil {
-				return nil, err
+				return nil, fmt.Errorf("paginate notification syncs: %w", err)
 			}
 
 			now := date.Now(ctx)
+
 			return page.Map(func(sync models.NotificationSync) syncSummary {
 				return summarizeSync(sync, now)
 			}), nil
@@ -73,7 +75,7 @@ func Show(r *web.Request) *web.Response {
 		"sync": inertia.Lazy(func(ctx context.Context) (syncDetail, error) {
 			fresh, err := model.Find[models.NotificationSync](ctx, sync.ID)
 			if err != nil {
-				return syncDetail{}, err
+				return syncDetail{}, fmt.Errorf("load notification sync %d: %w", sync.ID, err)
 			}
 
 			return syncDetail{
@@ -86,7 +88,8 @@ func Show(r *web.Request) *web.Response {
 
 // Store runs a refresh sync from GitHub and returns to the previous page.
 func Store(r *web.Request) *web.Response {
-	if err := queue.DispatchSync(r, jobs.SyncNotifications{Refresh: true}); err != nil {
+	err := queue.DispatchSync(r, jobs.SyncNotifications{Refresh: true})
+	if err != nil {
 		return web.Fail(err)
 	}
 
@@ -113,10 +116,9 @@ func summarizeSync(sync models.NotificationSync, now time.Time) syncSummary {
 	if sync.FinishedAt != nil {
 		end = *sync.FinishedAt
 	}
-	ms := end.Sub(sync.StartedAt).Milliseconds()
-	if ms < 0 {
-		ms = 0
-	}
+
+	ms := max(end.Sub(sync.StartedAt).Milliseconds(), 0)
+
 	summary.DurationMs = &ms
 
 	return summary
@@ -124,19 +126,25 @@ func summarizeSync(sync models.NotificationSync, now time.Time) syncSummary {
 
 func detailsOf(sync models.NotificationSync) models.NotificationSyncDetails {
 	details := sync.Details.V
+
 	empty := models.EmptySyncDetails()
+
 	if details.Imported == nil {
 		details.Imported = empty.Imported
 	}
+
 	if details.Updated == nil {
 		details.Updated = empty.Updated
 	}
+
 	if details.Removed == nil {
 		details.Removed = empty.Removed
 	}
+
 	if details.Dismissed == nil {
 		details.Dismissed = empty.Dismissed
 	}
+
 	if details.MarkedDone == nil {
 		details.MarkedDone = empty.MarkedDone
 	}

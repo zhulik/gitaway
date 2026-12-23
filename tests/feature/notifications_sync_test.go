@@ -26,12 +26,14 @@ func TestSyncNotifications(t *testing.T) {
 		if err != nil || n != 120 {
 			t.Fatalf("expected 120 rows, got %d (err=%v)", n, err)
 		}
+
 		if got := gh.requests.Load(); got != 3 {
 			t.Fatalf("expected 3 requests (full sweep pages), got %d", got)
 		}
 
 		gh.requests.Store(0)
 		syncNow(t, client, false)
+
 		if got := gh.requests.Load(); got != 1 {
 			t.Fatalf("expected 1 request on steady state, got %d", got)
 		}
@@ -54,9 +56,11 @@ func TestSyncNotifications(t *testing.T) {
 		}
 
 		syncNow(t, client, false)
+
 		if got := gh.requests.Load(); got != 2 {
 			t.Fatalf("expected 2 requests (probe + page 1), got %d", got)
 		}
+
 		n, err := model.Query[models.Notification]().Count(client.Context())
 		if err != nil || n != 61 {
 			t.Fatalf("expected 61 rows, got %d (err=%v)", n, err)
@@ -76,9 +80,11 @@ func TestSyncNotifications(t *testing.T) {
 		gh.threads = append(gh.threads, makeThreads(120, base)[2:]...)
 
 		syncNow(t, client, false)
+
 		if got := gh.requests.Load(); got != 2 {
 			t.Fatalf("expected 2 requests (no full sweep), got %d", got)
 		}
+
 		exists, err := model.Query[models.Notification]().WhereEq("id", "2").Exists(client.Context())
 		if err != nil || exists {
 			t.Fatalf("expected thread 2 to be deleted, exists=%v err=%v", exists, err)
@@ -95,14 +101,17 @@ func TestSyncNotifications(t *testing.T) {
 		gh.requests.Store(0)
 		// Remove thread 110 (on page 3).
 		filtered := gh.threads[:0]
+
 		for _, th := range gh.threads {
 			if th.ID != "110" {
 				filtered = append(filtered, th)
 			}
 		}
+
 		gh.threads = filtered
 
 		syncNow(t, client, false)
+
 		exists, err := model.Query[models.Notification]().WhereEq("id", "110").Exists(client.Context())
 		if err != nil || exists {
 			t.Fatalf("expected thread 110 to be deleted by sweep, exists=%v err=%v", exists, err)
@@ -122,6 +131,7 @@ func TestSyncNotifications(t *testing.T) {
 
 		// Add a new thread on top so page 1 is fetched and stops early at known threads.
 		gh.threads = append([]fakeThread{{ID: "999", Title: "New", UpdatedAt: base.Add(time.Minute)}}, gh.threads...)
+
 		syncNow(t, client, false)
 
 		exists, err := model.Query[models.Notification]().WhereEq("id", "51").Exists(client.Context())
@@ -139,7 +149,9 @@ func TestSyncNotifications(t *testing.T) {
 
 		// Error on page 2 during full sweep must not delete anything.
 		gh.failPage = 2
+
 		client.Attempt(jobs.SyncNotifications{Refresh: true}).AssertFailed()
+
 		n, err := model.Query[models.Notification]().Count(client.Context())
 		if err != nil || n != 60 {
 			t.Fatalf("expected 60 rows preserved on error, got %d (err=%v)", n, err)
@@ -148,7 +160,9 @@ func TestSyncNotifications(t *testing.T) {
 		// Empty upstream clears all rows.
 		gh.failPage = 0
 		gh.threads = nil
+
 		syncNow(t, client, false)
+
 		n, err = model.Query[models.Notification]().Count(client.Context())
 		if err != nil || n != 0 {
 			t.Fatalf("expected 0 rows when upstream empty, got %d (err=%v)", n, err)
@@ -163,14 +177,17 @@ func TestSyncNotifications(t *testing.T) {
 		syncNow(t, client, false)
 
 		filtered := gh.threads[:0]
+
 		for _, th := range gh.threads {
 			if th.ID != "110" {
 				filtered = append(filtered, th)
 			}
 		}
+
 		gh.threads = filtered
 
 		syncNow(t, client, false)
+
 		exists, err := model.Query[models.Notification]().WhereEq("id", "110").Exists(client.Context())
 		if err != nil || exists {
 			t.Fatalf("expected thread 110 to be deleted without rel=last, exists=%v err=%v", exists, err)
@@ -189,6 +206,7 @@ func TestSyncNotifications(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+
 		if row.SubjectTitle != title {
 			t.Fatalf("expected 256-character title to persist, got %d characters", len(row.SubjectTitle))
 		}

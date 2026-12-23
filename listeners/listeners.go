@@ -2,6 +2,7 @@ package listeners
 
 import (
 	"context"
+	"fmt"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/queue"
@@ -19,6 +20,9 @@ var All = []laravel.Listener{
 // GitHub.
 func FlushGitHubWrites(ctx context.Context, _ events.GitHubWritesPending) error {
 	_, err := queue.Dispatch(ctx, jobs.FlushGitHubWrites{})
+	if err != nil {
+		return fmt.Errorf("dispatch github writes flush: %w", err)
+	}
 
-	return err
+	return nil
 }

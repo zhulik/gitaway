@@ -15,9 +15,9 @@ import (
 // MergeError names the pull request GitHub or the stored row refused, so the
 // handler can flash which merge stopped. Was implemented as part of PLAN-0001.
 type MergeError struct {
+	Err        error
 	Repository string
 	Title      string
-	Err        error
 }
 
 // Error names the pull request and the reason the merge failed.
@@ -38,7 +38,7 @@ func MergePullRequests(ctx context.Context, notificationIDs []string) error {
 		WhereIn("id", notificationIDs).
 		Get(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("load notifications to merge: %w", err)
 	}
 
 	byID := make(map[string]models.Notification, len(notifications))
@@ -47,36 +47,46 @@ func MergePullRequests(ctx context.Context, notificationIDs []string) error {
 	}
 
 	var pullRequests []models.Notification
+
 	seen := map[string]bool{}
+
 	for _, id := range notificationIDs {
 		notification, ok := byID[id]
 		if !ok {
 			return &MergeError{Title: "Pull request", Repository: "unknown", Err: errors.New("notification not found")}
 		}
+
 		if !mergeable(notification) {
 			return mergeFailed(notification, errors.New("pull request is not mergeable"))
 		}
+
 		if seen[*notification.SubjectURL] {
 			continue
 		}
+
 		seen[*notification.SubjectURL] = true
+
 		pullRequests = append(pullRequests, notification)
 	}
 
 	gh := services.From(ctx).GitHub
 	dismissedAny := false
+
 	for _, notification := range pullRequests {
 		dismissed, err := mergeAndDismiss(ctx, gh, notification)
 		if dismissed {
 			dismissedAny = true
 		}
+
 		if err != nil {
 			if dismissedAny {
 				return errors.Join(err, announceDismissal(ctx))
 			}
+
 			return err
 		}
 	}
+
 	if dismissedAny {
 		return announceDismissal(ctx)
 	}
@@ -92,11 +102,14 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 	if err != nil {
 		return false, mergeFailed(notification, err)
 	}
+
 	if !subject.Merged {
 		if subject.State != models.StateOpen || subject.Draft {
 			return false, mergeFailed(notification, errors.New("pull request is no longer open or is a draft"))
 		}
-		if err := gh.MergePullRequest(ctx, *notification.SubjectURL); err != nil && !errors.Is(err, github.ErrAlreadyMerged) {
+
+		err := gh.MergePullRequest(ctx, *notification.SubjectURL)
+		if err != nil && !errors.Is(err, github.ErrAlreadyMerged) {
 			return false, mergeFailed(notification, err)
 		}
 
@@ -104,6 +117,7 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 		if err != nil {
 			return false, mergeFailed(notification, err)
 		}
+
 		if !subject.Merged {
 			return false, mergeFailed(notification, github.ErrNotMerged)
 		}
@@ -113,7 +127,7 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 		Scope(models.ForSubjectURL[models.Notification](*notification.SubjectURL)).
 		Scope(models.ForRepository[models.Notification](notification.Repository)))
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("dismiss merged pull request: %w", err)
 	}
 
 	return dismissed > 0, nil

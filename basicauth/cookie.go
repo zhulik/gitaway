@@ -4,6 +4,7 @@ import (
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/base64"
+	"fmt"
 	"net/http"
 	"strings"
 
@@ -73,7 +74,9 @@ func verifyCookie(r *web.Request, value string) (string, bool) {
 	}
 
 	mac := hmac.New(sha256.New, key)
+
 	_, _ = mac.Write([]byte(payload))
+
 	if !hmac.Equal(got, mac.Sum(nil)) {
 		return "", false
 	}
@@ -89,7 +92,7 @@ func verifyCookie(r *web.Request, value string) (string, bool) {
 func signingKey(r *web.Request) ([]byte, error) {
 	encrypter, err := crypt.From(r)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("load cookie encrypter: %w", err)
 	}
 
 	return encrypter.Keys()[0], nil

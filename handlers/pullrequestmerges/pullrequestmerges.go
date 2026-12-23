@@ -36,9 +36,9 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := actions.MergePullRequests(broadcast.ToOthers(r), form.NotificationIDs); err != nil {
-		var mergeErr *actions.MergeError
-		if errors.As(err, &mergeErr) {
+	err = actions.MergePullRequests(broadcast.ToOthers(r), form.NotificationIDs)
+	if err != nil {
+		if mergeErr, ok := errors.AsType[*actions.MergeError](err); ok {
 			inertia.Flash(r, "error", fmt.Sprintf("%s (%s) could not be merged.", mergeErr.Title, mergeErr.Repository))
 		} else {
 			laravel.Report(r, err)

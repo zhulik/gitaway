@@ -129,7 +129,12 @@ func TestNotificationsRepositoryPathFiltersTheList(t *testing.T) {
 
 func TestNotificationsMissingRepositoryStillRenders(t *testing.T) {
 	client := tests.New(t)
-	client.Create(factories.Notification, inboxNotification("1", "acme/app", "App issue", time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)))
+	client.Create(factories.Notification, inboxNotification(
+		"1",
+		"acme/app",
+		"App issue",
+		time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC),
+	))
 
 	client.Get("/repositories/acme/api").
 		AssertOK().
@@ -183,7 +188,13 @@ func TestNotificationsInvalidSortFallsBackToTheDefault(t *testing.T) {
 
 func TestNotificationsSidebarIgnoresDismissedAndUntriagedRows(t *testing.T) {
 	client := tests.New(t)
-	visible := client.Create(factories.Notification, inboxNotification("1", "acme/api", "Visible", time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)))
+	visible := client.Create(factories.Notification, inboxNotification(
+		"1",
+		"acme/api",
+		"Visible",
+		time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC),
+	))
+
 	client.Create(factories.Notification, func(n *models.Notification) {
 		now := client.Now()
 		n.Repository = "acme/api"

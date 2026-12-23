@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -40,8 +41,11 @@ func (FlushGitHubWrites) Handle(ctx context.Context) error {
 
 		return f.run(ctx)
 	})
+	if err != nil {
+		return fmt.Errorf("flush github writes: %w", err)
+	}
 
-	return err
+	return nil
 }
 
 type flusher struct {
@@ -53,15 +57,18 @@ func (f *flusher) run(ctx context.Context) error {
 	deadline := date.Now(ctx).Add(githubWritesBudget)
 
 	for date.Now(ctx).Before(deadline) {
-		if err := ctx.Err(); err != nil {
-			return err
+		err := ctx.Err()
+		if err != nil {
+			return fmt.Errorf("flush github writes: %w", err)
 		}
 
 		more, err := f.next(ctx)
 		if github.IsRateLimited(err) {
 			slog.WarnContext(ctx, "GitHub rate limit reached, writes continue in the next run", "error", err)
+
 			return nil
 		}
+
 		if err != nil || !more {
 			return err
 		}
@@ -70,7 +77,7 @@ func (f *flusher) run(ctx context.Context) error {
 	return nil
 }
 
-func (f *flusher) next(ctx context.Context) (more bool, err error) {
+func (f *flusher) next(ctx context.Context) (bool, error) {
 	notification, err := model.Query[models.Notification]().
 		Scope(models.Dismissed).
 		WhereNotIn("id", f.tried).
@@ -80,13 +87,19 @@ func (f *flusher) next(ctx context.Context) (more bool, err error) {
 	if db.IsNotFound(err) {
 		return false, nil
 	}
+
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("load next dismissed notification: %w", err)
 	}
 
 	f.tried = append(f.tried, notification.ID)
 
-	return true, f.pushDone(ctx, notification)
+	err = f.pushDone(ctx, notification)
+	if err != nil {
+		return true, err
+	}
+
+	return true, nil
 }
 
 func (f *flusher) pushDone(ctx context.Context, notification models.Notification) error {
@@ -99,22 +112,43 @@ func (f *flusher) pushDone(ctx context.Context, notification models.Notification
 	err := f.gh.MarkThreadDone(ctx, notification.ID)
 	if err == nil {
 		_, err := pending.Delete(ctx)
-		return err
-	}
-	if github.IsRateLimited(err) || ctx.Err() != nil {
-		return err
+		if err != nil {
+			return fmt.Errorf("delete dismissed notification %s: %w", notification.ID, err)
+		}
+
+		return nil
 	}
 
-	slog.WarnContext(ctx, "Marking a notification done failed", "id", notification.ID, "attempt", notification.DoneAttempts+1, "error", err)
+	if github.IsRateLimited(err) || ctx.Err() != nil {
+		return fmt.Errorf("mark thread %s done: %w", notification.ID, err)
+	}
+
+	slog.WarnContext(
+		ctx,
+		"Marking a notification done failed",
+		"id", notification.ID,
+		"attempt", notification.DoneAttempts+1,
+		"error", err,
+	)
 
 	if notification.DoneAttempts+1 < maxDoneAttempts {
 		_, err := pending.Increment(ctx, "done_attempts", 1)
-		return err
+		if err != nil {
+			return fmt.Errorf("increment done attempts for %s: %w", notification.ID, err)
+		}
+
+		return nil
 	}
 
-	if _, err := pending.Update(ctx, db.Values{"dismissed_at": nil, "done_attempts": 0}); err != nil {
-		return err
+	_, err = pending.Update(ctx, db.Values{"dismissed_at": nil, "done_attempts": 0})
+	if err != nil {
+		return fmt.Errorf("restore notification %s: %w", notification.ID, err)
 	}
 
-	return event.Dispatch(ctx, events.NotificationsChanged{})
+	err = event.Dispatch(ctx, events.NotificationsChanged{})
+	if err != nil {
+		return fmt.Errorf("announce notification changes: %w", err)
+	}
+
+	return nil
 }

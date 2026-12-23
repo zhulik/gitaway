@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -28,8 +29,12 @@ func (DismissReadNotifications) JobOptions() queue.Options {
 // the user turned that on.
 func (DismissReadNotifications) Handle(ctx context.Context) error {
 	settings, err := models.CurrentSettings(ctx)
-	if err != nil || !settings.DismissReadNotifications {
-		return err
+	if err != nil {
+		return fmt.Errorf("load settings: %w", err)
+	}
+
+	if !settings.DismissReadNotifications {
+		return nil
 	}
 
 	gh := services.From(ctx).GitHub
@@ -39,16 +44,19 @@ func (DismissReadNotifications) Handle(ctx context.Context) error {
 
 func readThreads(ctx context.Context, gh *github.Client) ([]github.Notification, error) {
 	var read []github.Notification
+
 	for page := 1; ; page++ {
 		items, hasNext, err := gh.InboxPage(ctx, page)
 		if err != nil {
-			return nil, err
+			return nil, fmt.Errorf("list github inbox page %d: %w", page, err)
 		}
+
 		for _, item := range items {
 			if !item.Unread {
 				read = append(read, item)
 			}
 		}
+
 		if !hasNext {
 			return read, nil
 		}
@@ -59,16 +67,20 @@ func readThreads(ctx context.Context, gh *github.Client) ([]github.Notification,
 // row to dismiss. Whatever it doesn't get to is found again by the next run.
 func markReadThreadsDone(ctx context.Context, gh *github.Client, ids []string) ([]string, error) {
 	var marked []string
+
 	for _, id := range ids[:min(len(ids), readWritesPerRun)] {
 		err := markReadThreadDone(ctx, gh, id)
+
 		if ctx.Err() != nil {
-			return marked, ctx.Err()
+			return marked, fmt.Errorf("mark read threads done: %w", ctx.Err())
 		}
+
 		if err != nil {
 			slog.WarnContext(ctx, "Marking a read notification done failed", "id", id, "error", err)
 		} else {
 			marked = append(marked, id)
 		}
+
 		if github.IsRateLimited(err) {
 			return marked, nil
 		}
@@ -80,9 +92,18 @@ func markReadThreadsDone(ctx context.Context, gh *github.Client, ids []string) (
 func markReadThreadDone(ctx context.Context, gh *github.Client, id string) error {
 	// New activity since the inbox was listed makes the thread unread again...
 	unread, err := gh.ThreadUnread(ctx, id)
-	if err != nil || unread {
-		return err
+	if err != nil {
+		return fmt.Errorf("check whether thread %s is unread: %w", id, err)
 	}
 
-	return gh.MarkThreadDone(ctx, id)
+	if unread {
+		return nil
+	}
+
+	err = gh.MarkThreadDone(ctx, id)
+	if err != nil {
+		return fmt.Errorf("mark thread %s done: %w", id, err)
+	}
+
+	return nil
 }

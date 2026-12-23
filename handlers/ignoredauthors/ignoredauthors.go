@@ -34,6 +34,7 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	err = actions.IgnoreAuthor(broadcast.ToOthers(r), form.NotificationID)
+
 	switch {
 	case err == nil:
 	case errors.Is(err, actions.ErrOwnAuthor):
@@ -55,7 +56,8 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := model.Delete(r, &author); err != nil {
+	err = model.Delete(r, &author)
+	if err != nil {
 		return web.Fail(err)
 	}
 

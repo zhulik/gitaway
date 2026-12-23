@@ -2,10 +2,16 @@ package migrations
 
 import (
 	"context"
+	"fmt"
 
 	"go.laravel.com/cache"
 )
 
 func createCacheTable(ctx context.Context) error {
-	return cache.CreateTables(ctx)
+	err := cache.CreateTables(ctx)
+	if err != nil {
+		return fmt.Errorf("create cache tables: %w", err)
+	}
+
+	return nil
 }

@@ -2,6 +2,7 @@ package jobs
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"time"
 
@@ -55,12 +56,13 @@ func (j SyncNotifications) Handle(ctx context.Context) error {
 	}
 
 	if record.Status == models.SyncRunning {
-		if failErr := finishSync(ctx, record, models.SyncFailed, shortError(err)); failErr != nil {
+		failErr := finishSync(ctx, record, models.SyncFailed, shortError(err))
+		if failErr != nil {
 			return failErr
 		}
 	}
 
-	return err
+	return fmt.Errorf("run notification sync: %w", err)
 }
 
 func (j SyncNotifications) runLocked(ctx context.Context, record *models.NotificationSync) error {
@@ -69,6 +71,7 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 		if err != nil {
 			return err
 		}
+
 		if skip {
 			return discardSync(ctx, record)
 		}
@@ -78,9 +81,12 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 	if err != nil {
 		return err
 	}
+
 	if full && !record.Full {
 		record.Full = true
-		if err := saveSync(ctx, record); err != nil {
+
+		err := saveSync(ctx, record)
+		if err != nil {
 			return err
 		}
 	}
@@ -90,30 +96,36 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 		record:  record,
 		details: record.Details.V,
 	}
+
 	syncErr := s.run(ctx, full)
 	if syncErr == nil && s.swept && !record.Full {
 		record.Full = true
 	}
 
 	if syncErr == nil && s.shouldCleanup(j.Refresh, scheduledFull) {
-		if err := s.cleanup(ctx); err != nil {
+		err := s.cleanup(ctx)
+		if err != nil {
 			syncErr = err
 		}
 	}
 
-	if markErr := s.markDismissedDone(ctx); markErr != nil && syncErr == nil {
+	markErr := s.markDismissedDone(ctx)
+	if markErr != nil && syncErr == nil {
 		syncErr = markErr
 	}
 
-	if err := s.announce(ctx); err != nil && syncErr == nil {
+	err = s.announce(ctx)
+	if err != nil && syncErr == nil {
 		syncErr = err
 	}
 
 	record.Details = db.NewJSON(s.details)
 	if syncErr != nil {
-		if err := finishSync(ctx, record, models.SyncFailed, shortError(syncErr)); err != nil {
+		err := finishSync(ctx, record, models.SyncFailed, shortError(syncErr))
+		if err != nil {
 			return err
 		}
+
 		return syncErr
 	}
 
@@ -124,7 +136,7 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 	return finishSync(ctx, record, models.SyncSucceeded, "")
 }
 
-func (j SyncNotifications) shouldSweep(ctx context.Context) (full, scheduledFull bool, err error) {
+func (j SyncNotifications) shouldSweep(ctx context.Context) (bool, bool, error) {
 	if j.Refresh {
 		return true, false, nil
 	}
@@ -133,6 +145,7 @@ func (j SyncNotifications) shouldSweep(ctx context.Context) (full, scheduledFull
 	if db.IsNotFound(err) {
 		return true, true, nil
 	}
+
 	if err != nil {
 		return false, false, err
 	}
@@ -141,6 +154,7 @@ func (j SyncNotifications) shouldSweep(ctx context.Context) (full, scheduledFull
 	if last.FinishedAt != nil {
 		at = *last.FinishedAt
 	}
+
 	if !date.Now(ctx).Before(at.Add(fullSyncEvery)) {
 		return true, true, nil
 	}
@@ -159,20 +173,27 @@ type syncer struct {
 }
 
 func (s *syncer) run(ctx context.Context, full bool) error {
-	if err := s.fetch(ctx, full); err != nil {
+	err := s.fetch(ctx, full)
+	if err != nil {
 		_ = s.persistProgress(ctx)
-		return err
-	}
-	if err := s.persistProgress(ctx); err != nil {
+
 		return err
 	}
 
-	if _, err := actions.Viewer(ctx); err != nil {
+	err = s.persistProgress(ctx)
+	if err != nil {
+		return err
+	}
+
+	_, err = actions.Viewer(ctx)
+	if err != nil {
 		slog.WarnContext(ctx, "Looking up the GitHub user failed", "error", err)
 	}
 
-	if err := s.triage(ctx); err != nil {
+	err = s.triage(ctx)
+	if err != nil {
 		_ = s.persistProgress(ctx)
+
 		return err
 	}
 
@@ -183,6 +204,7 @@ func (s *syncer) persistProgress(ctx context.Context) error {
 	if s.record == nil {
 		return nil
 	}
+
 	s.record.Details = db.NewJSON(s.details)
 	s.record.Full = s.record.Full || s.swept
 
@@ -201,16 +223,22 @@ func (s *syncer) announce(ctx context.Context) error {
 	if s.dismissed {
 		pending, err := model.Query[models.Notification]().Scope(models.Dismissed).Exists(ctx)
 		if err != nil {
-			return err
+			return fmt.Errorf("check pending dismissals: %w", err)
 		}
+
 		if pending {
-			if err := event.Dispatch(ctx, events.GitHubWritesPending{}); err != nil {
-				return err
+			err := event.Dispatch(ctx, events.GitHubWritesPending{})
+			if err != nil {
+				return fmt.Errorf("announce pending github writes: %w", err)
 			}
 		}
 	}
+
 	if s.changed {
-		return event.Dispatch(ctx, events.NotificationsChanged{})
+		err := event.Dispatch(ctx, events.NotificationsChanged{})
+		if err != nil {
+			return fmt.Errorf("announce notification changes: %w", err)
+		}
 	}
 
 	return nil
@@ -219,22 +247,27 @@ func (s *syncer) announce(ctx context.Context) error {
 func (s *syncer) fetch(ctx context.Context, full bool) error {
 	if !full {
 		var err error
-		if full, err = missesSubjectURLs(ctx); err != nil {
+
+		full, err = missesSubjectURLs(ctx)
+		if err != nil {
 			return err
 		}
+
 		if !full {
-			if full, err = missesDraft(ctx); err != nil {
+			full, err = missesDraft(ctx)
+			if err != nil {
 				return err
 			}
 		}
 	}
+
 	if full {
 		return s.sweep(ctx)
 	}
 
 	total, totalKnown, newest, err := s.gh.NotificationsHead(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("fetch github notification head: %w", err)
 	}
 
 	if newest == nil {
@@ -248,8 +281,12 @@ func (s *syncer) fetch(ctx context.Context, full bool) error {
 
 	if !matches {
 		reachedEnd, err := s.catchUp(ctx)
-		if err != nil || reachedEnd {
+		if err != nil {
 			return err
+		}
+
+		if reachedEnd {
+			return nil
 		}
 	}
 
@@ -259,8 +296,9 @@ func (s *syncer) fetch(ctx context.Context, full bool) error {
 
 	localCount, err := model.Query[models.Notification]().Count(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("count stored notifications: %w", err)
 	}
+
 	if localCount != total {
 		return s.sweep(ctx)
 	}
@@ -271,20 +309,26 @@ func (s *syncer) fetch(ctx context.Context, full bool) error {
 // missesSubjectURLs reports whether rows from before subject_url existed still
 // need one, which only a sweep fills in because their threads did not change.
 func missesSubjectURLs(ctx context.Context) (bool, error) {
-	return model.Query[models.Notification]().
+	missing, err := model.Query[models.Notification]().
 		Scope(models.NotTriaged).
 		Scope(models.MissingSubjectURL).
 		WhereIn("subject_type", []string{
 			models.SubjectPullRequest, models.SubjectIssue, models.SubjectCommit, models.SubjectRelease,
 		}).
 		Exists(ctx)
+	if err != nil {
+		return false, fmt.Errorf("check missing subject urls: %w", err)
+	}
+
+	return missing, nil
 }
 
 func (s *syncer) headMatches(ctx context.Context, newest github.Notification) (bool, error) {
 	stored, err := model.Query[models.Notification]().WhereEq("id", newest.ID).Get(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("load newest stored notification: %w", err)
 	}
+
 	if len(stored) == 0 || !stored[0].GitHubUpdatedAt.Equal(newest.UpdatedAt) {
 		return false, nil
 	}
@@ -293,24 +337,29 @@ func (s *syncer) headMatches(ctx context.Context, newest github.Notification) (b
 		WhereGt("github_updated_at", newest.UpdatedAt).
 		Count(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("count newer stored notifications: %w", err)
 	}
 
 	return newerCount == 0, nil
 }
 
 func (s *syncer) catchUp(ctx context.Context) (bool, error) {
-	var seen []string
-	var cutoff time.Time
+	var (
+		seen   []string
+		cutoff time.Time
+	)
+
 	reachedEnd := false
 
 	for page := 1; ; page++ {
 		items, hasNext, err := s.gh.NotificationsPage(ctx, page)
 		if err != nil {
-			return false, err
+			return false, fmt.Errorf("fetch github notifications page %d: %w", page, err)
 		}
+
 		if len(items) == 0 {
 			reachedEnd = true
+
 			break
 		}
 
@@ -321,6 +370,7 @@ func (s *syncer) catchUp(ctx context.Context) (bool, error) {
 
 		for _, item := range items {
 			seen = append(seen, item.ID)
+
 			if cutoff.IsZero() || item.UpdatedAt.Before(cutoff) {
 				cutoff = item.UpdatedAt
 			}
@@ -329,35 +379,50 @@ func (s *syncer) catchUp(ctx context.Context) (bool, error) {
 		if hitKnown {
 			break
 		}
+
 		if !hasNext {
 			reachedEnd = true
+
 			break
 		}
 	}
 
 	if reachedEnd {
-		return true, s.remove(ctx, model.Query[models.Notification]().WhereNotIn("id", seen))
+		err := s.remove(ctx, model.Query[models.Notification]().WhereNotIn("id", seen))
+		if err != nil {
+			return true, err
+		}
+
+		return true, nil
 	}
 
-	return false, s.remove(ctx, model.Query[models.Notification]().
+	err := s.remove(ctx, model.Query[models.Notification]().
 		WhereGt("github_updated_at", cutoff).
 		WhereNotIn("id", seen))
+	if err != nil {
+		return false, err
+	}
+
+	return false, nil
 }
 
 func (s *syncer) sweep(ctx context.Context) error {
 	s.swept = true
+
 	var seen []string
 
 	for page := 1; ; page++ {
 		items, hasNext, err := s.gh.NotificationsPage(ctx, page)
 		if err != nil {
-			return err
+			return fmt.Errorf("fetch github notifications page %d: %w", page, err)
 		}
+
 		if len(items) == 0 {
 			break
 		}
 
-		if _, err := s.store(ctx, items); err != nil {
+		_, err = s.store(ctx, items)
+		if err != nil {
 			return err
 		}
 
@@ -376,16 +441,18 @@ func (s *syncer) sweep(ctx context.Context) error {
 func (s *syncer) remove(ctx context.Context, query *model.Builder[models.Notification]) error {
 	ids, err := query.Pluck[string](ctx, "id")
 	if err != nil {
-		return err
+		return fmt.Errorf("list notifications to remove: %w", err)
 	}
+
 	if len(ids) == 0 {
 		return nil
 	}
 
 	removed, err := model.Query[models.Notification]().WhereIn("id", ids).Delete(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("remove notifications: %w", err)
 	}
+
 	if removed > 0 {
 		s.changed = true
 		s.details.Removed = append(s.details.Removed, ids...)
@@ -396,7 +463,7 @@ func (s *syncer) remove(ctx context.Context, query *model.Builder[models.Notific
 
 // store saves a page and reports whether it held a thread we already knew in
 // its current state. New activity on a dismissed thread un-dismisses it.
-func (s *syncer) store(ctx context.Context, items []github.Notification) (hitKnown bool, err error) {
+func (s *syncer) store(ctx context.Context, items []github.Notification) (bool, error) {
 	ids := make([]string, len(items))
 	for i, item := range items {
 		ids[i] = item.ID
@@ -404,16 +471,21 @@ func (s *syncer) store(ctx context.Context, items []github.Notification) (hitKno
 
 	stored, err := model.Query[models.Notification]().WhereIn("id", ids).Get(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("load stored notifications: %w", err)
 	}
+
 	storedAt := make(map[string]time.Time, len(stored))
 	for _, row := range stored {
 		storedAt[row.ID] = row.GitHubUpdatedAt
 	}
 
+	hitKnown := false
+
 	var active []string
+
 	for _, item := range items {
 		updatedAt, known := storedAt[item.ID]
+
 		switch {
 		case !known:
 			s.changed = true
@@ -427,8 +499,9 @@ func (s *syncer) store(ctx context.Context, items []github.Notification) (hitKno
 		}
 	}
 
-	if _, err := model.Upsert(ctx, toNotificationModels(items), []string{"id"}, syncedColumns...); err != nil {
-		return false, err
+	_, err = model.Upsert(ctx, toNotificationModels(items), []string{"id"}, syncedColumns...)
+	if err != nil {
+		return false, fmt.Errorf("upsert notifications: %w", err)
 	}
 
 	// Clearing triaged_at keeps the row hidden until the rules ran again...
@@ -436,8 +509,11 @@ func (s *syncer) store(ctx context.Context, items []github.Notification) (hitKno
 		Scope(models.Dismissed).
 		WhereIn("id", active).
 		Update(ctx, db.Values{"dismissed_at": nil, "done_attempts": 0, "triaged_at": nil})
+	if err != nil {
+		return false, fmt.Errorf("revive dismissed notifications: %w", err)
+	}
 
-	return hitKnown, err
+	return hitKnown, nil
 }
 
 func (s *syncer) markDismissedDone(ctx context.Context) error {
@@ -446,8 +522,9 @@ func (s *syncer) markDismissedDone(ctx context.Context) error {
 	}
 
 	for _, id := range s.details.Dismissed {
-		if err := ctx.Err(); err != nil {
-			return err
+		err := ctx.Err()
+		if err != nil {
+			return fmt.Errorf("mark dismissed notifications done: %w", err)
 		}
 
 		notification, err := model.Query[models.Notification]().
@@ -457,17 +534,21 @@ func (s *syncer) markDismissedDone(ctx context.Context) error {
 		if db.IsNotFound(err) {
 			continue
 		}
+
 		if err != nil {
-			return err
+			return fmt.Errorf("load dismissed notification %s: %w", id, err)
 		}
 
 		err = s.gh.MarkThreadDone(ctx, notification.ID)
 		if github.IsRateLimited(err) {
 			slog.WarnContext(ctx, "GitHub rate limit reached, remaining dismissals wait for the flush", "error", err)
+
 			return nil
 		}
+
 		if err != nil {
 			slog.WarnContext(ctx, "Marking a notification done failed", "id", notification.ID, "error", err)
+
 			continue
 		}
 
@@ -475,9 +556,12 @@ func (s *syncer) markDismissedDone(ctx context.Context) error {
 			Scope(models.Dismissed).
 			WhereEq("id", notification.ID).
 			WhereEq("github_updated_at", notification.GitHubUpdatedAt)
-		if _, err := pending.Delete(ctx); err != nil {
-			return err
+
+		_, err = pending.Delete(ctx)
+		if err != nil {
+			return fmt.Errorf("delete dismissed notification %s: %w", notification.ID, err)
 		}
+
 		s.details.MarkedDone = append(s.details.MarkedDone, id)
 		s.changed = true
 	}
@@ -489,7 +573,12 @@ func (s *syncer) markDismissedDone(ctx context.Context) error {
 // need a lookup, which only a sweep fills in because their threads did not
 // change. Was implemented as part of PLAN-0001.
 func missesDraft(ctx context.Context) (bool, error) {
-	return model.Query[models.Notification]().
+	missing, err := model.Query[models.Notification]().
 		Scope(models.MissingPullRequestDraft).
 		Exists(ctx)
+	if err != nil {
+		return false, fmt.Errorf("check missing pull request drafts: %w", err)
+	}
+
+	return missing, nil
 }

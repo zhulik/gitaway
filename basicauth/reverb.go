@@ -16,9 +16,11 @@ func (Reverb) Handle(r *web.Request, next web.Next) *web.Response {
 	if !creds.Enabled() {
 		return next(r)
 	}
+
 	if skipReverb(r.URL.Path, config.From(r).Reverb.Path) {
 		return next(r)
 	}
+
 	if cookieValid(r, creds) {
 		return next(r)
 	}

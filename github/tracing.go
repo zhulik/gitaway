@@ -1,6 +1,7 @@
 package github
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -33,10 +34,11 @@ func (t tracingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	if err != nil {
 		span.SetStatus(codes.Error, "request failed")
 
-		return nil, err
+		return nil, fmt.Errorf("github: %s %s: %w", req.Method, redactedURL(req.URL), err)
 	}
 
 	span.SetAttributes(attribute.Int("http.response.status_code", res.StatusCode))
+
 	if res.StatusCode >= 400 {
 		span.SetStatus(codes.Error, "HTTP "+strconv.Itoa(res.StatusCode))
 	}
@@ -54,6 +56,7 @@ func redactedURL(u *url.URL) string {
 			params[i] = name + "=REDACTED"
 		}
 	}
+
 	redacted.RawQuery = strings.Join(params, "&")
 
 	return redacted.String()

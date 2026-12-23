@@ -3,6 +3,7 @@ package jobs
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"sync/atomic"
 
@@ -35,17 +36,25 @@ func (s *syncer) triage(ctx context.Context) error {
 		OrderByDesc("github_updated_at").
 		OrderByDesc("id").
 		Get(ctx)
-	if err != nil || len(pending) == 0 {
+	if err != nil {
+		return fmt.Errorf("list notifications awaiting triage: %w", err)
+	}
+
+	if len(pending) == 0 {
+		return nil
+	}
+
+	_, err = loadTriageRules(ctx)
+	if err != nil {
 		return err
 	}
 
-	if _, err = loadTriageRules(ctx); err != nil {
-		return err
-	}
+	var (
+		rules   triageRules
+		ready   []lookup
+		unknown []models.Notification
+	)
 
-	var rules triageRules
-	var ready []lookup
-	var unknown []models.Notification
 	for _, notification := range pending {
 		switch {
 		case !notification.HasAuthor():
@@ -70,7 +79,9 @@ func (s *syncer) triage(ctx context.Context) error {
 		if !l.done {
 			continue
 		}
-		if err := s.settle(ctx, rules, l); err != nil {
+
+		err := s.settle(ctx, rules, l)
+		if err != nil {
 			return err
 		}
 	}
@@ -91,12 +102,14 @@ func (s *syncer) settle(ctx context.Context, rules triageRules, l lookup) error 
 	if l.notification.SubjectType == models.SubjectPullRequest {
 		values["draft"] = l.subject.Draft
 	}
+
 	if author := l.subject.Author; author != nil {
 		values["author_id"] = author.ID
 		values["author_login"] = author.Login
 		values["author_avatar_url"] = author.AvatarURL
 
-		if err := rules.refreshLogin(ctx, *author); err != nil {
+		err := rules.refreshLogin(ctx, *author)
+		if err != nil {
 			return err
 		}
 	}
@@ -107,17 +120,20 @@ func (s *syncer) settle(ctx context.Context, rules triageRules, l lookup) error 
 	if rules.dismisses(l.notification, l.subject) {
 		dismissed, err := actions.Dismiss(ctx, row)
 		if err != nil {
-			return err
+			return fmt.Errorf("dismiss notification %s: %w", l.notification.ID, err)
 		}
+
 		if dismissed > 0 {
 			s.dismissed = true
 			s.details.Dismissed = append(s.details.Dismissed, l.notification.ID)
 		}
 	}
 
-	if _, err := row.Update(ctx, values); err != nil {
-		return err
+	_, err := row.Update(ctx, values)
+	if err != nil {
+		return fmt.Errorf("store triage for notification %s: %w", l.notification.ID, err)
 	}
+
 	s.changed = true
 	s.triaged = true
 
@@ -134,15 +150,19 @@ func loadTriageRules(ctx context.Context) (triageRules, error) {
 
 	authors, err := model.Query[models.IgnoredAuthor]().Get(ctx)
 	if err != nil {
-		return rules, err
+		return rules, fmt.Errorf("list ignored authors: %w", err)
 	}
+
 	for _, author := range authors {
 		rules.authors[author.GitHubID] = author.Login
 	}
 
 	rules.settings, err = models.CurrentSettings(ctx)
+	if err != nil {
+		return rules, fmt.Errorf("load settings: %w", err)
+	}
 
-	return rules, err
+	return rules, nil
 }
 
 func (r triageRules) dismisses(notification models.Notification, subject github.Subject) bool {
@@ -160,19 +180,24 @@ func (r triageRules) refreshLogin(ctx context.Context, author github.User) error
 	if !ignored || login == author.Login {
 		return nil
 	}
+
 	r.authors[author.ID] = author.Login
 
 	_, err := model.Query[models.IgnoredAuthor]().
 		WhereEq("github_id", author.ID).
 		Update(ctx, db.Values{"login": author.Login, "avatar_url": author.AvatarURL})
+	if err != nil {
+		return fmt.Errorf("refresh ignored author %d: %w", author.ID, err)
+	}
 
-	return err
+	return nil
 }
 
 func dismissesPullRequest(settings models.Settings, notification models.Notification, subject github.Subject) bool {
 	if notification.SubjectType != models.SubjectPullRequest || notification.IsDirectRequest() {
 		return false
 	}
+
 	if subject.Merged {
 		return settings.DismissMergedPullRequests
 	}
@@ -185,6 +210,7 @@ func subjectState(subject github.Subject) *string {
 	if subject.Merged {
 		state = models.StateMerged
 	}
+
 	if state == "" {
 		return nil
 	}
@@ -197,27 +223,44 @@ func subjectState(subject github.Subject) *string {
 func lookUpSubjects(ctx context.Context, gh *github.Client, notifications []models.Notification) ([]lookup, error) {
 	var rateLimited atomic.Bool
 
-	return task.Map(ctx, notifications, concurrentLookups, func(ctx context.Context, notification models.Notification) (lookup, error) {
-		l := lookup{notification: notification}
-		if rateLimited.Load() {
-			return l, nil
-		}
-
-		subject, err := gh.Subject(ctx, *notification.SubjectURL)
-		switch {
-		case err == nil:
-			l.subject, l.done = subject, true
-		case errors.Is(err, github.ErrSubjectUnavailable):
-			l.done = true
-		case ctx.Err() != nil:
-			return l, ctx.Err()
-		default:
-			if github.IsRateLimited(err) {
-				rateLimited.Store(true)
+	found, err := task.Map(
+		ctx,
+		notifications,
+		concurrentLookups,
+		func(ctx context.Context, notification models.Notification) (lookup, error) {
+			l := lookup{notification: notification}
+			if rateLimited.Load() {
+				return l, nil
 			}
-			slog.WarnContext(ctx, "Looking up a notification's subject failed", "id", notification.ID, "error", err)
-		}
 
-		return l, nil
-	})
+			subject, err := gh.Subject(ctx, *notification.SubjectURL)
+
+			switch {
+			case err == nil:
+				l.subject, l.done = subject, true
+			case errors.Is(err, github.ErrSubjectUnavailable):
+				l.done = true
+			case ctx.Err() != nil:
+				return l, fmt.Errorf("look up notification subjects: %w", ctx.Err())
+			default:
+				if github.IsRateLimited(err) {
+					rateLimited.Store(true)
+				}
+
+				slog.WarnContext(
+					ctx,
+					"Looking up a notification's subject failed",
+					"id", notification.ID,
+					"error", err,
+				)
+			}
+
+			return l, nil
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("look up notification subjects: %w", err)
+	}
+
+	return found, nil
 }

@@ -13,6 +13,7 @@ func IsRateLimited(err error) bool {
 	if _, ok := errors.AsType[*gh.RateLimitError](err); ok {
 		return true
 	}
+
 	if _, ok := errors.AsType[*gh.AbuseRateLimitError](err); ok {
 		return true
 	}

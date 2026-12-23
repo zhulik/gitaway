@@ -43,10 +43,10 @@ type InboxQuery struct {
 }
 
 type repositorySummary struct {
+	UpdatedAt      time.Time `json:"updatedAt"`
 	Repository     string    `json:"repository"`
 	OwnerAvatarURL string    `json:"ownerAvatarUrl"`
 	Count          int       `json:"count"`
-	UpdatedAt      time.Time `json:"updatedAt"`
 }
 
 // Index renders the inbox, optionally filtered to one repository.
@@ -60,6 +60,7 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+
 	sort, dir := inboxSort(query)
 
 	visible, err := model.Query[models.Notification]().
@@ -70,11 +71,13 @@ func Index(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
+
 	if visible == nil {
 		visible = []models.Notification{}
 	}
 
 	listed := visible
+
 	var repository *string
 	if selected := selectedRepository(r); selected != "" {
 		repository = &selected
@@ -105,7 +108,8 @@ func Destroy(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := actions.DismissNotifications(broadcast.ToOthers(r), form.IDs); err != nil {
+	err = actions.DismissNotifications(broadcast.ToOthers(r), form.IDs)
+	if err != nil {
 		laravel.Report(r, err)
 		inertia.Flash(r, "error", "The notifications couldn't be marked as done. Please try again.")
 	}
@@ -133,7 +137,9 @@ func inboxSort(query InboxQuery) (string, string) {
 
 func selectedRepository(r *web.Request) string {
 	owner := r.PathValue("owner")
+
 	repo := r.PathValue("repo")
+
 	if owner == "" || repo == "" {
 		return ""
 	}
@@ -143,6 +149,7 @@ func selectedRepository(r *web.Request) string {
 
 func notificationsIn(notifications []models.Notification, repository string) []models.Notification {
 	listed := make([]models.Notification, 0)
+
 	for _, notification := range notifications {
 		if notification.Repository == repository {
 			listed = append(listed, notification)
@@ -166,6 +173,7 @@ func summarizeRepositories(notifications []models.Notification, sort, dir string
 				Count:          1,
 				UpdatedAt:      notification.GitHubUpdatedAt,
 			})
+
 			continue
 		}
 
@@ -180,6 +188,7 @@ func summarizeRepositories(notifications []models.Notification, sort, dir string
 		if dir == "desc" {
 			cmp = -cmp
 		}
+
 		if cmp != 0 {
 			return cmp
 		}

@@ -28,28 +28,28 @@ const (
 type Notification struct {
 	model.Model
 
-	ID              string     `json:"id"`
-	Reason          string     `json:"reason"`
-	Unread          bool       `json:"unread"`
-	SubjectTitle    string     `json:"subjectTitle"`
-	SubjectType     string     `json:"subjectType"`
-	SubjectURL      *string    `json:"-" db:"subject_url"`
-	SubjectState    *string    `json:"subjectState"`
-	Draft           *bool      `json:"draft"` // nil until triage looks the pull request up. Was implemented as part of PLAN-0001.
-	HTMLURL         string     `json:"htmlUrl" db:"html_url"`
-	Repository      string     `json:"repository"`
-	RepositoryURL   string     `json:"repositoryUrl" db:"repository_url"`
-	OwnerAvatarURL  string     `json:"ownerAvatarUrl" db:"owner_avatar_url"`
-	Private         bool       `json:"private"`
-	AuthorID        *int64     `json:"authorId"`
-	AuthorLogin     *string    `json:"authorLogin"`
-	AuthorAvatarURL *string    `json:"authorAvatarUrl" db:"author_avatar_url"`
-	GitHubUpdatedAt time.Time  `json:"updatedAt" db:"github_updated_at"`
-	TriagedAt       *time.Time `json:"-"`
-	DismissedAt     *time.Time `json:"-"`
-	DoneAttempts    int16      `json:"-"`
-	CreatedAt       time.Time  `json:"-"`
 	UpdatedAt       time.Time  `json:"-"`
+	CreatedAt       time.Time  `json:"-"`
+	GitHubUpdatedAt time.Time  `db:"github_updated_at" json:"updatedAt"`
+	AuthorID        *int64     `json:"authorId"`
+	DismissedAt     *time.Time `json:"-"`
+	TriagedAt       *time.Time `json:"-"`
+	SubjectURL      *string    `db:"subject_url"       json:"-"`
+	SubjectState    *string    `json:"subjectState"`
+	Draft           *bool      `json:"draft"`
+	AuthorAvatarURL *string    `db:"author_avatar_url" json:"authorAvatarUrl"`
+	AuthorLogin     *string    `json:"authorLogin"`
+	SubjectType     string     `json:"subjectType"`
+	OwnerAvatarURL  string     `db:"owner_avatar_url"  json:"ownerAvatarUrl"`
+	RepositoryURL   string     `db:"repository_url"    json:"repositoryUrl"`
+	Repository      string     `json:"repository"`
+	HTMLURL         string     `db:"html_url"          json:"htmlUrl"`
+	SubjectTitle    string     `json:"subjectTitle"`
+	Reason          string     `json:"reason"`
+	ID              string     `json:"id"`
+	DoneAttempts    int16      `json:"-"`
+	Private         bool       `json:"private"`
+	Unread          bool       `json:"unread"`
 }
 
 // HasAuthor reports whether GitHub exposes who opened the subject, which it

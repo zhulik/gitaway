@@ -11,7 +11,8 @@ import (
 
 // ThreadUnread reports whether the thread has activity the user hasn't seen.
 func (c *Client) ThreadUnread(ctx context.Context, id string) (bool, error) {
-	if err := c.ready(); err != nil {
+	err := c.ready()
+	if err != nil {
 		return false, err
 	}
 
@@ -26,13 +27,18 @@ func (c *Client) ThreadUnread(ctx context.Context, id string) (bool, error) {
 // MarkThreadDone removes the thread from the inbox. A thread that is already
 // gone counts as done.
 func (c *Client) MarkThreadDone(ctx context.Context, id string) error {
-	if err := c.ready(); err != nil {
+	err := c.ready()
+	if err != nil {
 		return err
 	}
 
-	err := c.write(ctx, func() error {
+	err = c.write(ctx, func() error {
 		_, err := c.api.Activity.MarkThreadDone(ctx, id)
-		return err
+		if err != nil {
+			return fmt.Errorf("github: mark thread %s done: %w", id, err)
+		}
+
+		return nil
 	})
 	if err != nil && !isNotFound(err) {
 		return fmt.Errorf("github: mark thread %s done: %w", id, err)
@@ -51,7 +57,11 @@ func (c *Client) IgnoreRepository(ctx context.Context, fullName string) error {
 
 	err = c.write(ctx, func() error {
 		_, _, err := c.api.Activity.SetRepositorySubscription(ctx, owner, repo, &gh.Subscription{Ignored: new(true)})
-		return err
+		if err != nil {
+			return fmt.Errorf("github: ignore %s: %w", fullName, err)
+		}
+
+		return nil
 	})
 	if err != nil {
 		return fmt.Errorf("github: ignore %s: %w", fullName, err)
@@ -60,8 +70,9 @@ func (c *Client) IgnoreRepository(ctx context.Context, fullName string) error {
 	return nil
 }
 
-func (c *Client) repository(fullName string) (owner, repo string, err error) {
-	if err := c.ready(); err != nil {
+func (c *Client) repository(fullName string) (string, string, error) {
+	err := c.ready()
+	if err != nil {
 		return "", "", err
 	}
 
@@ -83,10 +94,11 @@ func (c *Client) write(ctx context.Context, send func() error) error {
 
 		select {
 		case <-ctx.Done():
-			return ctx.Err()
+			return fmt.Errorf("github: wait to write: %w", ctx.Err())
 		case <-timer.C:
 		}
 	}
+
 	defer func() { c.nextWrite = time.Now().Add(c.writePause) }()
 
 	return send()

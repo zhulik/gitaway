@@ -41,15 +41,15 @@ func EmptySyncDetails() NotificationSyncDetails {
 type NotificationSync struct {
 	model.Model
 
-	ID         int64                            `json:"id"`
-	Full       bool                             `json:"full"`
-	Status     string                           `json:"status"`
-	StartedAt  time.Time                        `json:"startedAt" db:"started_at"`
-	FinishedAt *time.Time                       `json:"finishedAt" db:"finished_at"`
-	Error      *string                          `json:"error"`
-	Details    db.JSON[NotificationSyncDetails] `json:"details"`
+	StartedAt  time.Time                        `db:"started_at"  json:"startedAt"`
 	CreatedAt  time.Time                        `json:"-"`
 	UpdatedAt  time.Time                        `json:"-"`
+	FinishedAt *time.Time                       `db:"finished_at" json:"finishedAt"`
+	Error      *string                          `json:"error"`
+	Status     string                           `json:"status"`
+	Details    db.JSON[NotificationSyncDetails] `json:"details"`
+	ID         int64                            `json:"id"`
+	Full       bool                             `json:"full"`
 }
 
 // Worked reports whether the sync imported, updated, removed, or dismissed

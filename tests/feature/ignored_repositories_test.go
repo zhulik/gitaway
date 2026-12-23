@@ -26,9 +26,11 @@ func TestIgnoringRepositoriesDismissesEverythingTheySent(t *testing.T) {
 
 	assertVisible(t, client, "4")
 	client.AssertDatabaseCount("notifications", 1)
+
 	if !slices.Equal(gh.ignored, []string{"acme/api", "acme/app"}) {
 		t.Errorf("GitHub ignores %v", gh.ignored)
 	}
+
 	if got := gh.called("DELETE /notifications/threads/"); got != 3 {
 		t.Errorf("%d threads were marked done, want 3", got)
 	}
@@ -40,12 +42,16 @@ func TestARepositoryGitHubDoesNotIgnoreKeepsItsNotifications(t *testing.T) {
 	useGitHub(t, client, gh)
 	syncNow(t, client, false)
 
-	response := client.PostJSON("/ignored-repositories", map[string]any{"notificationIds": []string{"1", "2"}}).AssertRedirect("/")
+	response := client.PostJSON("/ignored-repositories", map[string]any{
+		"notificationIds": []string{"1", "2"},
+	}).AssertRedirect("/")
 
 	assertVisible(t, client, "2", "4")
+
 	if !slices.Equal(gh.ignored, []string{"acme/app"}) {
 		t.Errorf("GitHub ignores %v", gh.ignored)
 	}
+
 	if response.Flash[string]("error") == "" {
 		t.Error("the page shows no error")
 	}
