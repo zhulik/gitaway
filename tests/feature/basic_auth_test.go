@@ -44,7 +44,7 @@ func TestBasicAuthRejectsMissingCredentials(t *testing.T) {
 func TestBasicAuthAcceptsCorrectCredentialsAndSetsCookie(t *testing.T) {
 	client := tests.New(t, basicAuthEnv())
 
-	res := withBasicAuth(client, basicAuthUser, basicAuthPassword).Get("/")
+	res := withBasicAuth(client, basicAuthPassword).Get("/")
 	res.AssertOK().AssertCookiePresent("gitaway_basic")
 
 	cookie := res.Cookie("gitaway_basic")
@@ -76,7 +76,7 @@ func TestBasicAuthAcceptsCorrectCredentialsAndSetsCookie(t *testing.T) {
 func TestBasicAuthRejectsWrongPassword(t *testing.T) {
 	client := tests.New(t, basicAuthEnv())
 
-	withBasicAuth(client, basicAuthUser, "wrong").Get("/").
+	withBasicAuth(client, "wrong").Get("/").
 		AssertUnauthorized().
 		AssertHeader("WWW-Authenticate", `Basic realm="Gitaway"`)
 }
@@ -90,7 +90,7 @@ func TestBasicAuthLeavesHealthOpen(t *testing.T) {
 func TestBasicAuthCookieDoesNotReplaceTheHeader(t *testing.T) {
 	client := tests.New(t, basicAuthEnv())
 
-	withBasicAuth(client, basicAuthUser, basicAuthPassword).Get("/").AssertOK()
+	withBasicAuth(client, basicAuthPassword).Get("/").AssertOK()
 
 	client.Get("/").AssertUnauthorized()
 }
@@ -102,7 +102,7 @@ func TestBasicAuthProtectsAPIStaticAndUnmatchedPaths(t *testing.T) {
 	client.Get("/favicon.ico").AssertUnauthorized()
 	client.Get("/missing-page").AssertUnauthorized()
 
-	auth := withBasicAuth(client, basicAuthUser, basicAuthPassword)
+	auth := withBasicAuth(client, basicAuthPassword)
 	auth.GetJSON("/api/version").AssertOK()
 	auth.Get("/favicon.ico").AssertOK()
 }
@@ -139,7 +139,7 @@ func TestReverbBasicAuthCookieAndHeader(t *testing.T) {
 	client := tests.New(t, basicAuthEnv())
 	reverb := reverbKernel(t, client)
 
-	issued := withBasicAuth(client, basicAuthUser, basicAuthPassword).Get("/").AssertOK()
+	issued := withBasicAuth(client, basicAuthPassword).Get("/").AssertOK()
 
 	cookie := issued.Cookie("gitaway_basic")
 	if cookie == nil {
@@ -151,7 +151,7 @@ func TestReverbBasicAuthCookieAndHeader(t *testing.T) {
 		t,
 		reverb,
 		"/app/gitaway-local-key",
-		basicAuthHeader(basicAuthUser, basicAuthPassword),
+		basicAuthHeader(basicAuthPassword),
 		nil,
 		http.StatusOK,
 	)
@@ -181,12 +181,12 @@ func basicAuthEnv() laraveltest.Option {
 	})
 }
 
-func withBasicAuth(client *laraveltest.Client, username, password string) *laraveltest.Client {
-	return client.WithHeader("Authorization", basicAuthHeader(username, password))
+func withBasicAuth(client *laraveltest.Client, password string) *laraveltest.Client {
+	return client.WithHeader("Authorization", basicAuthHeader(password))
 }
 
-func basicAuthHeader(username, password string) string {
-	return "Basic " + base64.StdEncoding.EncodeToString([]byte(username+":"+password))
+func basicAuthHeader(password string) string {
+	return "Basic " + base64.StdEncoding.EncodeToString([]byte(basicAuthUser+":"+password))
 }
 
 func startupOptions(env map[string]string) laravel.Options {

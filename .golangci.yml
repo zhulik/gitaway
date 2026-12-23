@@ -10,7 +10,6 @@ linters:
         - wsl
         # Enable later, one by one:
         - paralleltest
-        - unparam
         - varnamelen
     settings:
         cyclop:
