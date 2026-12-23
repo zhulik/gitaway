@@ -9,7 +9,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - maintidx
         - mnd
         - noctx
         - paralleltest
@@ -171,6 +170,7 @@ linters:
                   - funlen
                   - gocognit
                   - ireturn
+                  - maintidx
             - path: tests/
               linters:
                   - goconst
