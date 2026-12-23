@@ -20,8 +20,6 @@ type User struct {
 	ID              int64      `json:"id"`
 }
 
-var _ auth.Authenticatable = User{}
-
 // AuthIdentifier returns the user's ID as the session identifier.
 func (u User) AuthIdentifier() string {
 	return strconv.FormatInt(u.ID, 10)

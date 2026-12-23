@@ -6,6 +6,7 @@ ignore ./node_modules
 
 require (
 	github.com/google/go-github/v93 v93.0.0
+	github.com/quasilyte/go-ruleguard/dsl v0.3.23
 	go.laravel.com v0.4.0
 	go.opentelemetry.io/otel v1.47.0
 )

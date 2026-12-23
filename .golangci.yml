@@ -5,13 +5,12 @@ linters:
         - depguard
         - exhaustruct
         - exhaustruct_v5
+        - gochecknoglobals
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - gochecknoglobals
         - gocognit
         - goconst
-        - gocritic
         - gosec
         - govet
         - ireturn
@@ -27,7 +26,13 @@ linters:
         cyclop:
             max-complexity: 15
         gocritic:
-            enable-all: true
+            disable-all: true
+            enabled-checks:
+                - ruleguard
+            settings:
+                ruleguard:
+                    failOn: dsl,import
+                    rules: '${config-path}/ruleguard.go'
         govet:
             enable-all: true
         revive:
