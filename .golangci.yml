@@ -8,7 +8,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - funlen
         - gochecknoglobals
         - gocognit
         - goconst
@@ -167,6 +166,7 @@ linters:
             - path: _test\.go
               linters:
                   - cyclop
+                  - funlen
 issues:
     max-issues-per-linter: 0
     max-same-issues: 0
