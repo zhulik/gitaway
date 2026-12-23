@@ -13,10 +13,12 @@ import (
 )
 
 // ErrAlreadyMerged means GitHub refused the merge because the pull request
-// is already merged, which is the outcome the user asked for.
+// is already merged, which is the outcome the user asked for. Was implemented
+// as part of PLAN-0001.
 var ErrAlreadyMerged = errors.New("github: pull request already merged")
 
-// ErrNotMerged means GitHub answered the merge request without merging.
+// ErrNotMerged means GitHub answered the merge request without merging. Was
+// implemented as part of PLAN-0001.
 var ErrNotMerged = errors.New("github: pull request was not merged")
 
 type mergeRequest struct {
@@ -25,7 +27,7 @@ type mergeRequest struct {
 
 // MergePullRequest merges the pull request with a merge commit. It requests
 // only the path of subjectURL, so the token is never sent to a host named by
-// a notification.
+// a notification. Was implemented as part of PLAN-0001.
 func (c *Client) MergePullRequest(ctx context.Context, subjectURL string) error {
 	if err := c.ready(); err != nil {
 		return err
@@ -59,6 +61,9 @@ func (c *Client) MergePullRequest(ctx context.Context, subjectURL string) error 
 	})
 }
 
+// pullRequestPath returns the API path of a stored subject URL, so the merge
+// request never follows a host named by a notification. Was implemented as
+// part of PLAN-0001.
 func pullRequestPath(subjectURL string) (string, error) {
 	parsed, err := url.Parse(subjectURL)
 	if err != nil {

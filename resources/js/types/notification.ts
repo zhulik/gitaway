@@ -6,6 +6,7 @@ export interface Notification {
     subjectTitle: string;
     subjectType: string;
     subjectState: 'open' | 'closed' | 'merged' | null;
+    /** Whether the pull request is a draft. `null` means unknown. Was implemented as part of PLAN-0001. */
     draft: boolean | null;
     htmlUrl: string;
     repository: string;

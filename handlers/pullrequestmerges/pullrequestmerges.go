@@ -24,6 +24,9 @@ func (f *NewPullRequestMerges) Rules() validation.Rules {
 	)
 }
 
+// Store merges the pull requests named by the given notifications. A refused
+// merge flashes which pull request failed and leaves its rows in the list.
+// Was implemented as part of PLAN-0001.
 func Store(r *web.Request) *web.Response {
 	form, err := r.Validate[NewPullRequestMerges]()
 	if err != nil {

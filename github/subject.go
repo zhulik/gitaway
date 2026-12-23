@@ -17,6 +17,8 @@ var ErrSubjectUnavailable = errors.New("github: subject is unavailable")
 
 // Subject is what a thread's pull request, issue, commit or release tells us
 // beyond the notification itself. Author is nil when GitHub knows no account.
+// Draft is whether a pull request is still a draft, and was implemented as
+// part of PLAN-0001.
 type Subject struct {
 	Author *User
 	State  string
@@ -40,7 +42,8 @@ type subjectPayload struct {
 }
 
 // Subject requests only the path of subjectURL through the configured client,
-// so the token is never sent to a host named by a notification.
+// so the token is never sent to a host named by a notification. Reading draft
+// from the pull request payload was implemented as part of PLAN-0001.
 func (c *Client) Subject(ctx context.Context, subjectURL string) (Subject, error) {
 	if err := c.ready(); err != nil {
 		return Subject{}, err

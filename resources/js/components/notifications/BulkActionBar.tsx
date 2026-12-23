@@ -14,6 +14,7 @@ interface Props {
 const BUTTON =
     'rounded-md border border-zinc-300 bg-white px-3 py-1.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-200 dark:hover:bg-zinc-800';
 
+/** Bulk Done, Merge, and Ignore. Merge appears only when every selected row can be merged. Merge was implemented as part of PLAN-0001. */
 export default function BulkActionBar({
     total,
     selectedCount,

@@ -55,6 +55,7 @@ export default function Index({ notifications, repositories, repository, sort, d
         router.delete('/notifications', { data: { ids: doneIds }, ...removing((item) => done.has(item.id)) });
     };
 
+    /** Merges the selected pull requests and hides every listed notification for those pull requests. Was implemented as part of PLAN-0001. */
     const mergePullRequests = (notificationIds: string[]) => {
         const urls = new Set(
             notifications.filter((item) => notificationIds.includes(item.id)).map((item) => item.htmlUrl),
@@ -255,6 +256,7 @@ function HamburgerIcon() {
     );
 }
 
+/** Reports whether Merge is offered: an open, non-draft pull request with a page URL. Was implemented as part of PLAN-0001. */
 function canMerge(notification: Notification): boolean {
     return (
         notification.subjectType === 'PullRequest' &&
@@ -264,6 +266,7 @@ function canMerge(notification: Notification): boolean {
     );
 }
 
+/** Collapses selected notifications to one row per pull request, so the confirm dialog lists each pull request once. Was implemented as part of PLAN-0001. */
 function distinctPullRequests(notifications: Notification[], ids: string[]): Notification[] {
     const wanted = new Set(ids);
     const seen = new Set<string>();
@@ -274,6 +277,7 @@ function distinctPullRequests(notifications: Notification[], ids: string[]): Not
     });
 }
 
+/** Names the pull requests a confirmed Merge will merge with a merge commit. Was implemented as part of PLAN-0001. */
 function MergeSummary({ notifications, ids }: { notifications: Notification[]; ids: string[] }) {
     const pullRequests = distinctPullRequests(notifications, ids);
     return (

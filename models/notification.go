@@ -27,7 +27,7 @@ type Notification struct {
 	SubjectType     string     `json:"subjectType"`
 	SubjectURL      *string    `json:"-" db:"subject_url"`
 	SubjectState    *string    `json:"subjectState"`
-	Draft           *bool      `json:"draft"`
+	Draft           *bool      `json:"draft"` // nil until triage looks the pull request up. Was implemented as part of PLAN-0001.
 	HTMLURL         string     `json:"htmlUrl" db:"html_url"`
 	Repository      string     `json:"repository"`
 	RepositoryURL   string     `json:"repositoryUrl" db:"repository_url"`
@@ -82,18 +82,26 @@ func NotTriaged[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNull[T]("triaged_at")(q)
 }
 
+// MissingDraft matches rows whose draft flag has not been looked up yet. Was
+// implemented as part of PLAN-0001.
 func MissingDraft[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereNull[T]("draft")(q)
 }
 
+// PullRequest matches notifications whose subject is a pull request. Was
+// implemented as part of PLAN-0001.
 func PullRequest[T any](q *model.Builder[T]) *model.Builder[T] {
 	return whereEq[T]("subject_type", SubjectPullRequest)(q)
 }
 
+// MissingPullRequestDraft matches pull requests that have a subject URL and
+// still need a draft lookup. Was implemented as part of PLAN-0001.
 func MissingPullRequestDraft[T any](q *model.Builder[T]) *model.Builder[T] {
 	return q.Scope(PullRequest[T]).Scope(HasSubjectURL[T]).Scope(MissingDraft[T])
 }
 
+// ForSubjectURL matches notifications for one GitHub subject. Was implemented
+// as part of PLAN-0001.
 func ForSubjectURL[T any](subjectURL string) func(*model.Builder[T]) *model.Builder[T] {
 	return whereEq[T]("subject_url", subjectURL)
 }
@@ -117,7 +125,8 @@ func ForRepository[T any](repository string) func(*model.Builder[T]) *model.Buil
 // AwaitingTriage matches rows that were never looked up or whose thread has
 // had activity since, because triaged_at holds the github_updated_at value the
 // row was triaged for. Pull requests from before draft was stored are looked
-// up again so Merge can tell a draft from an open pull request.
+// up again so Merge can tell a draft from an open pull request. The draft
+// lookup was implemented as part of PLAN-0001.
 func AwaitingTriage[T any](q *model.Builder[T]) *model.Builder[T] {
 	return q.Scope(NotDismissed[T]).WhereGroup(func(q *model.Builder[T]) *model.Builder[T] {
 		return q.WhereRaw("triaged_at is null or triaged_at <> github_updated_at").

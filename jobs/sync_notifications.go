@@ -480,6 +480,9 @@ func (s *syncer) markDismissedDone(ctx context.Context) error {
 	return s.persistProgress(ctx)
 }
 
+// missesDraft reports whether pull requests from before draft was stored still
+// need a lookup, which only a sweep fills in because their threads did not
+// change. Was implemented as part of PLAN-0001.
 func missesDraft(ctx context.Context) (bool, error) {
 	return model.Query[models.Notification]().
 		Scope(models.MissingPullRequestDraft).

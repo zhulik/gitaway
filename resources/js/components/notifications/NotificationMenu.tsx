@@ -14,6 +14,7 @@ interface Props {
 const ITEM =
     'block w-full rounded-md px-3 py-2 text-left wrap-anywhere data-focus:bg-zinc-100 dark:data-focus:bg-zinc-800';
 
+/** Row actions: Done, Merge when the pull request can be merged, and Ignore. Merge was implemented as part of PLAN-0001. */
 export default function NotificationMenu({
     notification,
     canIgnoreAuthor,

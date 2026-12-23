@@ -13,7 +13,7 @@ import (
 )
 
 // MergeError names the pull request GitHub or the stored row refused, so the
-// handler can flash which merge stopped.
+// handler can flash which merge stopped. Was implemented as part of PLAN-0001.
 type MergeError struct {
 	Repository string
 	Title      string
@@ -29,6 +29,7 @@ func (e *MergeError) Unwrap() error { return e.Err }
 // MergePullRequests merges each distinct open pull request in the given
 // notifications, then dismisses every notification for that pull request.
 // It stops at the first failure so later pull requests stay in the list.
+// Was implemented as part of PLAN-0001.
 func MergePullRequests(ctx context.Context, notificationIDs []string) error {
 	notifications, err := model.Query[models.Notification]().
 		Scope(models.Visible).
@@ -81,6 +82,9 @@ func MergePullRequests(ctx context.Context, notificationIDs []string) error {
 	return nil
 }
 
+// mergeAndDismiss re-checks the pull request on GitHub, merges it, and
+// dismisses every notification for that subject only after GitHub reports it
+// merged. Was implemented as part of PLAN-0001.
 func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models.Notification) (bool, error) {
 	subject, err := gh.Subject(ctx, *notification.SubjectURL)
 	if err != nil {
@@ -113,6 +117,8 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 	return dismissed > 0, nil
 }
 
+// mergeable reports whether the stored row is an open, non-draft pull request
+// with a subject URL. Was implemented as part of PLAN-0001.
 func mergeable(notification models.Notification) bool {
 	return notification.SubjectType == models.SubjectPullRequest &&
 		notification.SubjectState != nil && *notification.SubjectState == models.StateOpen &&

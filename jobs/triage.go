@@ -77,6 +77,8 @@ func (s *syncer) triage(ctx context.Context) error {
 	return nil
 }
 
+// settle writes the lookup onto the row. Pull requests also store draft, which
+// was implemented as part of PLAN-0001.
 func (s *syncer) settle(ctx context.Context, rules triageRules, l lookup) error {
 	values := db.Values{
 		"triaged_at":        l.notification.GitHubUpdatedAt,

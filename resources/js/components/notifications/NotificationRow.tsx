@@ -17,6 +17,7 @@ interface Props {
     onIgnoreAuthor: () => void;
 }
 
+/** One inbox row. Merge is passed through to the row menu when the pull request can be merged. Merge was implemented as part of PLAN-0001. */
 export default function NotificationRow({
     notification,
     selected,
