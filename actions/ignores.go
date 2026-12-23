@@ -17,7 +17,12 @@ import (
 	"app/services"
 )
 
-const githubViewer = "github:viewer"
+const (
+	// githubViewer is the cache key for the authenticated GitHub account.
+	githubViewer = "github:viewer"
+	// viewerCacheTTL is how long the GitHub viewer stays cached.
+	viewerCacheTTL = 24 * time.Hour
+)
 
 var (
 	// ErrUnknownAuthor means the notification is gone or has no known author.
@@ -118,7 +123,7 @@ func IgnoreAuthor(ctx context.Context, notificationID string) error {
 
 // Viewer returns the account the token belongs to.
 func Viewer(ctx context.Context) (github.User, error) {
-	viewer, err := cache.Remember(ctx, githubViewer, 24*time.Hour, services.From(ctx).GitHub.Viewer)
+	viewer, err := cache.Remember(ctx, githubViewer, viewerCacheTTL, services.From(ctx).GitHub.Viewer)
 	if err != nil {
 		return github.User{}, fmt.Errorf("remember github viewer: %w", err)
 	}

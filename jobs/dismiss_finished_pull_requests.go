@@ -13,6 +13,13 @@ import (
 	"app/services"
 )
 
+const (
+	// cleanupTimeout is how long a cleanup job may run.
+	cleanupTimeout = 5 * time.Minute
+	// cleanupUniqueFor is how long overlapping cleanup jobs stay unique.
+	cleanupUniqueFor = 10 * time.Minute
+)
+
 // DismissFinishedPullRequests carries the rules that were on at dispatch only
 // to tell jobs apart, so enabling a second rule while the first one's job runs
 // isn't dropped as a duplicate.
@@ -24,7 +31,7 @@ type DismissFinishedPullRequests struct {
 // JobOptions times the job out at five minutes and treats overlapping runs as
 // the same job for ten minutes.
 func (DismissFinishedPullRequests) JobOptions() queue.Options {
-	return queue.Options{Timeout: 5 * time.Minute, UniqueFor: 10 * time.Minute}
+	return queue.Options{Timeout: cleanupTimeout, UniqueFor: cleanupUniqueFor}
 }
 
 // UniqueID distinguishes jobs by the merged and closed rules that were on at

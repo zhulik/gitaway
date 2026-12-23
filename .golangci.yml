@@ -9,7 +9,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - mnd
         - noctx
         - paralleltest
         - revive

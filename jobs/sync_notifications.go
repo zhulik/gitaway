@@ -24,6 +24,8 @@ const (
 	notificationsSyncLock = "notifications:sync"
 	syncLockLease         = 2 * time.Minute
 	syncLockWait          = 50 * time.Second
+	// syncTimeout is how long one notification sync may run.
+	syncTimeout = 50 * time.Second
 )
 
 // SyncNotifications pulls GitHub notifications into the inbox. Refresh forces
@@ -36,7 +38,7 @@ type SyncNotifications struct {
 func (SyncNotifications) JobOptions() queue.Options {
 	return queue.Options{
 		Tries:   1,
-		Timeout: 50 * time.Second,
+		Timeout: syncTimeout,
 	}
 }
 

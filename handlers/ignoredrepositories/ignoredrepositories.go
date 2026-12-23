@@ -9,6 +9,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/models"
 )
 
 // NewIgnoredRepositories is the request body that ignores the repositories of
@@ -20,7 +21,7 @@ type NewIgnoredRepositories struct {
 // Rules requires between one and 5000 notification IDs.
 func (f *NewIgnoredRepositories) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.NotificationIDs, rule.Required, rule.Max(5000), rule.Each(rule.Required)),
+		rule.Field(&f.NotificationIDs, rule.Required, rule.Max(models.MaxNotificationIDs), rule.Each(rule.Required)),
 	)
 }
 

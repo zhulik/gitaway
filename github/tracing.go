@@ -39,7 +39,7 @@ func (t tracingTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 	span.SetAttributes(attribute.Int("http.response.status_code", res.StatusCode))
 
-	if res.StatusCode >= 400 {
+	if res.StatusCode >= http.StatusBadRequest {
 		span.SetStatus(codes.Error, "HTTP "+strconv.Itoa(res.StatusCode))
 	}
 

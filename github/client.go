@@ -15,6 +15,13 @@ import (
 // ErrTokenNotSet means the GitHub client has no GITHUB_TOKEN.
 var ErrTokenNotSet = errors.New("github: GITHUB_TOKEN is not set in .env")
 
+const (
+	// requestTimeout is how long one GitHub HTTP request may take.
+	requestTimeout = 30 * time.Second
+	// notificationsPerPage is GitHub's maximum notifications page size.
+	notificationsPerPage = 50
+)
+
 // Notification is one GitHub notification thread as the API returns it.
 type Notification struct {
 	UpdatedAt      time.Time `json:"updatedAt"`
@@ -82,7 +89,7 @@ func NewClient(token string, opts ...Option) *Client {
 	ghOpts := []gh.ClientOptionsFunc{
 		gh.WithAuthToken(token),
 		gh.WithTransport(tracingTransport{next: http.DefaultTransport}),
-		gh.WithTimeout(30 * time.Second),
+		gh.WithTimeout(requestTimeout),
 	}
 
 	if c.baseURL != "" {
@@ -118,7 +125,7 @@ func (c *Client) NotificationsPage(ctx context.Context, page int) ([]Notificatio
 		return nil, false, err
 	}
 
-	opts := &gh.NotificationListOptions{Page: page, PerPage: 50}
+	opts := &gh.NotificationListOptions{Page: page, PerPage: notificationsPerPage}
 
 	items, resp, err := c.api.Activity.ListNotifications(ctx, opts)
 	if err != nil {
@@ -143,7 +150,7 @@ func (c *Client) InboxPage(ctx context.Context, page int) ([]Notification, bool,
 	}
 
 	// go-github has no option for is_done yet...
-	path := fmt.Sprintf("notifications?all=true&is_done=false&per_page=50&page=%d", page)
+	path := fmt.Sprintf("notifications?all=true&is_done=false&per_page=%d&page=%d", notificationsPerPage, page)
 
 	req, err := c.api.NewRequest(ctx, http.MethodGet, path, nil)
 	if err != nil {

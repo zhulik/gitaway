@@ -22,7 +22,11 @@ import (
 const (
 	githubWritesLock   = "github:writes"
 	githubWritesBudget = 50 * time.Second
-	maxDoneAttempts    = 5
+	// githubWritesLease is how long one flush holds the GitHub writes lock.
+	githubWritesLease = 2 * time.Minute
+	// flushTimeout is how long one GitHub writes flush may run.
+	flushTimeout    = 110 * time.Second
+	maxDoneAttempts = 5
 )
 
 // FlushGitHubWrites marks dismissed notifications done on GitHub.
@@ -30,13 +34,13 @@ type FlushGitHubWrites struct{}
 
 // JobOptions times the flush out at 110 seconds.
 func (FlushGitHubWrites) JobOptions() queue.Options {
-	return queue.Options{Timeout: 110 * time.Second}
+	return queue.Options{Timeout: flushTimeout}
 }
 
 // Handle marks dismissed notifications done on GitHub, trying each at most once
 // per run. It does nothing while another run is active.
 func (FlushGitHubWrites) Handle(ctx context.Context) error {
-	_, err := cache.Lock(githubWritesLock, 2*time.Minute).Run(ctx, func(ctx context.Context) error {
+	_, err := cache.Lock(githubWritesLock, githubWritesLease).Run(ctx, func(ctx context.Context) error {
 		f := flusher{gh: services.From(ctx).GitHub}
 
 		return f.run(ctx)

@@ -22,6 +22,9 @@ const (
 	StateClosed = "closed"
 	// StateMerged is the stored subject state of a merged pull request.
 	StateMerged = "merged"
+
+	// MaxNotificationIDs is the largest notification ID list a request may send.
+	MaxNotificationIDs = 5000
 )
 
 // Notification is one GitHub notification thread stored for the inbox.

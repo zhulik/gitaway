@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/models"
 )
 
 // NewPullRequestMerges is the request body that merges the pull requests named
@@ -23,7 +24,7 @@ type NewPullRequestMerges struct {
 // Rules requires between one and 5000 notification IDs.
 func (f *NewPullRequestMerges) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.NotificationIDs, rule.Required, rule.Max(5000), rule.Each(rule.Required)),
+		rule.Field(&f.NotificationIDs, rule.Required, rule.Max(models.MaxNotificationIDs), rule.Each(rule.Required)),
 	)
 }
 

@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"time"
 
 	"go.laravel.com/queue"
 
@@ -22,7 +21,7 @@ type DismissReadNotifications struct{}
 // JobOptions times the job out at five minutes and treats overlapping runs as
 // the same job for ten minutes.
 func (DismissReadNotifications) JobOptions() queue.Options {
-	return queue.Options{Timeout: 5 * time.Minute, UniqueFor: 10 * time.Minute}
+	return queue.Options{Timeout: cleanupTimeout, UniqueFor: cleanupUniqueFor}
 }
 
 // Handle marks every read thread that is still in GitHub's inbox as done, when

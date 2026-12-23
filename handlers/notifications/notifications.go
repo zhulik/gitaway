@@ -32,7 +32,7 @@ type DismissedNotifications struct {
 // Rules requires between one and 5000 notification IDs.
 func (f *DismissedNotifications) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.IDs, rule.Required, rule.Max(5000), rule.Each(rule.Required)),
+		rule.Field(&f.IDs, rule.Required, rule.Max(models.MaxNotificationIDs), rule.Each(rule.Required)),
 	)
 }
 
