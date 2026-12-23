@@ -7,7 +7,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - embeddedstructfieldcheck
         - err113
         - errchkjson
         - exhaustruct_v5

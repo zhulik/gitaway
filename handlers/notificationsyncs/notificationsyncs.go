@@ -35,8 +35,9 @@ type syncSummary struct {
 }
 
 type syncDetail struct {
-	Details models.NotificationSyncDetails `json:"details"`
 	syncSummary
+
+	Details models.NotificationSyncDetails `json:"details"`
 }
 
 // Index renders the paginated sync history.
