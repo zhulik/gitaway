@@ -65,6 +65,7 @@ func (j SyncNotifications) Handle(ctx context.Context) error {
 	return fmt.Errorf("run notification sync: %w", err)
 }
 
+//nolint:cyclop // skip, sweep, cleanup, announce, and finish stay in one sequence
 func (j SyncNotifications) runLocked(ctx context.Context, record *models.NotificationSync) error {
 	if !j.Refresh {
 		skip, err := recentSyncFinished(ctx)

@@ -7,7 +7,6 @@ linters:
         - gomodguard
         - wsl
         # Enable later, one by one:
-        - cyclop
         - embeddedstructfieldcheck
         - err113
         - errchkjson
@@ -30,6 +29,8 @@ linters:
         - unparam
         - varnamelen
     settings:
+        cyclop:
+            max-complexity: 15
         gocritic:
             enable-all: true
         govet:
@@ -165,6 +166,11 @@ linters:
             allow-first-in-block: true
             allow-whole-block: false
             branch-max-lines: 2
+    exclusions:
+        rules:
+            - path: _test\.go
+              linters:
+                  - cyclop
 issues:
     max-issues-per-linter: 0
     max-same-issues: 0
