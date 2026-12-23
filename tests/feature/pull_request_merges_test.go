@@ -39,6 +39,8 @@ func siblingPullRequest(id, pull string) func(*models.Notification) {
 }
 
 func TestMergingAPullRequestDismissesEveryNotificationForIt(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: pullRequestThreads()}
 	useGitHub(t, client, gh)
@@ -59,6 +61,8 @@ func TestMergingAPullRequestDismissesEveryNotificationForIt(t *testing.T) {
 }
 
 func TestMergeIsRejectedWhenTheNotificationCannotBeMerged(t *testing.T) {
+	t.Parallel()
+
 	cases := []struct {
 		name   string
 		thread fakeThread
@@ -71,6 +75,8 @@ func TestMergeIsRejectedWhenTheNotificationCannotBeMerged(t *testing.T) {
 
 	for _, test := range cases {
 		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+
 			client := tests.New(t)
 			gh := &fakeGitHub{threads: []fakeThread{test.thread}}
 			useGitHub(t, client, gh)
@@ -92,6 +98,8 @@ func TestMergeIsRejectedWhenTheNotificationCannotBeMerged(t *testing.T) {
 }
 
 func TestMergeIsRejectedWhenDraftIsUnknown(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{})
 
@@ -114,6 +122,8 @@ func TestMergeIsRejectedWhenDraftIsUnknown(t *testing.T) {
 }
 
 func TestAFailedMergeKeepsTheNotifications(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: pullRequestThreads()[:1], failMerges: []string{"1"}}
 	useGitHub(t, client, gh)
@@ -129,6 +139,8 @@ func TestAFailedMergeKeepsTheNotifications(t *testing.T) {
 }
 
 func TestAMergeThatGitHubDoesNotCompleteKeepsTheNotifications(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: pullRequestThreads()[:1], mergeWithoutMerging: []string{"1"}}
 	useGitHub(t, client, gh)
@@ -148,6 +160,8 @@ func TestAMergeThatGitHubDoesNotCompleteKeepsTheNotifications(t *testing.T) {
 }
 
 func TestAnAlreadyMergedPullRequestDismissesItsNotifications(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: pullRequestThreads()[:1]}
 	useGitHub(t, client, gh)
@@ -162,6 +176,8 @@ func TestAnAlreadyMergedPullRequestDismissesItsNotifications(t *testing.T) {
 }
 
 func TestGitHubAlreadyMergedDismissesTheNotifications(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: pullRequestThreads()[:1], alreadyMerged: []string{"1"}}
 	useGitHub(t, client, gh)
@@ -177,6 +193,8 @@ func TestGitHubAlreadyMergedDismissesTheNotifications(t *testing.T) {
 }
 
 func TestBatchMergeMergesEachOpenPullRequest(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: pullRequestThreads()}
 	useGitHub(t, client, gh)
@@ -192,6 +210,8 @@ func TestBatchMergeMergesEachOpenPullRequest(t *testing.T) {
 }
 
 func TestBatchMergeStopsAtTheFirstFailure(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{
 		threads: []fakeThread{
@@ -218,6 +238,8 @@ func TestBatchMergeStopsAtTheFirstFailure(t *testing.T) {
 }
 
 func TestBatchMergeOfTheSamePullRequestMergesOnce(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: pullRequestThreads()[:1]}
 	useGitHub(t, client, gh)
@@ -234,12 +256,16 @@ func TestBatchMergeOfTheSamePullRequestMergesOnce(t *testing.T) {
 }
 
 func TestMergeRequiresNotificationIDs(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	client.From("/").PostJSON("/pull-request-merges", mergeBody()).AssertInvalid("notificationIds")
 }
 
 func TestTriageStoresWhetherAPullRequestIsADraft(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: []fakeThread{
 		{ID: "1", UpdatedAt: base, Type: "PullRequest", Draft: true},
@@ -253,6 +279,8 @@ func TestTriageStoresWhetherAPullRequestIsADraft(t *testing.T) {
 }
 
 func TestAPullRequestWithoutDraftIsTriagedAgain(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: []fakeThread{{ID: "1", UpdatedAt: base, Type: "PullRequest", Draft: true}}}
 	useGitHub(t, client, gh)

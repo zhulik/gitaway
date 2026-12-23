@@ -8,8 +8,9 @@ import (
 	"app/bootstrap"
 )
 
-// New returns a test client for the application, with a refreshed database and
-// a testing environment. Extra options override those defaults.
+// New returns a test client for the application, with a private migrated
+// database and a testing environment. Extra options override those defaults.
+// Isolation comes from that private database, as implemented in PLAN-0004.
 func New(tb testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 	tb.Helper()
 
@@ -32,8 +33,9 @@ func New(tb testing.TB, with ...laraveltest.Option) *laraveltest.Client {
 			"SESSION_DRIVER":       "memory",
 			"SMS_SENDER":           "log",
 			"WORKFLOW_STORE":       "memory",
+			"DATABASE_URL":         privateDatabase(tb),
+			"DB_MAX_CONNECTIONS":   "2",
 		}),
-		laraveltest.RefreshDatabase,
 	}, with...)
 
 	return laraveltest.New(tb, bootstrap.Options(), with...)

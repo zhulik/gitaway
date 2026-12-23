@@ -52,6 +52,8 @@ func dismissBody(ids ...string) map[string]any {
 }
 
 func TestDismissingNotificationsMarksThemDoneOnGitHub(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(3, base)}
 	useGitHub(t, client, gh)
@@ -68,12 +70,16 @@ func TestDismissingNotificationsMarksThemDoneOnGitHub(t *testing.T) {
 }
 
 func TestDismissingNeedsIDs(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	client.DeleteJSON("/notifications", dismissBody()).AssertInvalid("ids")
 }
 
 func TestSyncKeepsAPendingDismissalHidden(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(3, base)}
 	useGitHub(t, client, gh)
@@ -97,6 +103,8 @@ func TestSyncKeepsAPendingDismissalHidden(t *testing.T) {
 }
 
 func TestNewActivityUndoesAPendingDismissal(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(2, base)}
 	useGitHub(t, client, gh)
@@ -112,6 +120,8 @@ func TestNewActivityUndoesAPendingDismissal(t *testing.T) {
 }
 
 func TestANotificationReappearsAfterFiveFailedAttempts(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{failDone: true}
 	useGitHub(t, client, gh)
@@ -136,6 +146,8 @@ func TestANotificationReappearsAfterFiveFailedAttempts(t *testing.T) {
 }
 
 func TestAThreadAlreadyGoneCountsAsDone(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{})
 	now := client.Now()
@@ -147,6 +159,8 @@ func TestAThreadAlreadyGoneCountsAsDone(t *testing.T) {
 }
 
 func TestARateLimitStopsTheFlushWithoutUsingAttempts(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{rateLimitDone: true}
 	useGitHub(t, client, gh)
@@ -166,6 +180,8 @@ func TestARateLimitStopsTheFlushWithoutUsingAttempts(t *testing.T) {
 }
 
 func TestBroadcastsFollowChangesToTheList(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(3, base)}
 	useGitHub(t, client, gh)
@@ -185,6 +201,8 @@ func TestBroadcastsFollowChangesToTheList(t *testing.T) {
 }
 
 func TestIgnoringARepositoryBroadcasts(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{})
 	broadcasts := broadcasttest.New(client)

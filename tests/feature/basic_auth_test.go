@@ -24,12 +24,16 @@ const (
 )
 
 func TestBasicAuthOffLeavesTheAppOpen(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	client.Get("/").AssertOK()
 }
 
 func TestBasicAuthRejectsMissingCredentials(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t, basicAuthEnv())
 
 	client.Get("/").
@@ -42,6 +46,8 @@ func TestBasicAuthRejectsMissingCredentials(t *testing.T) {
 }
 
 func TestBasicAuthAcceptsCorrectCredentialsAndSetsCookie(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t, basicAuthEnv())
 
 	res := withBasicAuth(client, basicAuthPassword).Get("/")
@@ -74,6 +80,8 @@ func TestBasicAuthAcceptsCorrectCredentialsAndSetsCookie(t *testing.T) {
 }
 
 func TestBasicAuthRejectsWrongPassword(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t, basicAuthEnv())
 
 	withBasicAuth(client, "wrong").Get("/").
@@ -82,12 +90,16 @@ func TestBasicAuthRejectsWrongPassword(t *testing.T) {
 }
 
 func TestBasicAuthLeavesHealthOpen(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t, basicAuthEnv())
 
 	client.Get("/up").AssertOK()
 }
 
 func TestBasicAuthCookieDoesNotReplaceTheHeader(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t, basicAuthEnv())
 
 	withBasicAuth(client, basicAuthPassword).Get("/").AssertOK()
@@ -96,6 +108,8 @@ func TestBasicAuthCookieDoesNotReplaceTheHeader(t *testing.T) {
 }
 
 func TestBasicAuthProtectsAPIStaticAndUnmatchedPaths(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t, basicAuthEnv())
 
 	client.GetJSON("/api/version").AssertUnauthorized()
@@ -108,14 +122,16 @@ func TestBasicAuthProtectsAPIStaticAndUnmatchedPaths(t *testing.T) {
 }
 
 func TestBasicAuthStartupFailsWhenOnlyOneVariableIsSet(t *testing.T) {
-	_, err := laravel.New(startupOptions(map[string]string{
+	t.Parallel()
+
+	_, err := laravel.New(startupOptions(t, map[string]string{
 		"BASIC_AUTH_USERNAME": basicAuthUser,
 	}))
 	if err == nil || !strings.Contains(err.Error(), "BASIC_AUTH_PASSWORD") {
 		t.Fatalf("got %v, want an error naming BASIC_AUTH_PASSWORD", err)
 	}
 
-	_, err = laravel.New(startupOptions(map[string]string{
+	_, err = laravel.New(startupOptions(t, map[string]string{
 		"BASIC_AUTH_PASSWORD": basicAuthPassword,
 	}))
 	if err == nil || !strings.Contains(err.Error(), "BASIC_AUTH_USERNAME") {
@@ -124,7 +140,9 @@ func TestBasicAuthStartupFailsWhenOnlyOneVariableIsSet(t *testing.T) {
 }
 
 func TestBasicAuthStartupAllowsBothEmpty(t *testing.T) {
-	app, err := laravel.New(startupOptions(map[string]string{
+	t.Parallel()
+
+	app, err := laravel.New(startupOptions(t, map[string]string{
 		"BASIC_AUTH_USERNAME": "  ",
 		"BASIC_AUTH_PASSWORD": "",
 	}))
@@ -136,6 +154,8 @@ func TestBasicAuthStartupAllowsBothEmpty(t *testing.T) {
 }
 
 func TestReverbBasicAuthCookieAndHeader(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t, basicAuthEnv())
 	reverb := reverbKernel(t, client)
 
@@ -161,6 +181,8 @@ func TestReverbBasicAuthCookieAndHeader(t *testing.T) {
 }
 
 func TestReverbBasicAuthSkipsPrefixedHealthAndPublishing(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t, laraveltest.Env(map[string]string{
 		"BASIC_AUTH_USERNAME": basicAuthUser,
 		"BASIC_AUTH_PASSWORD": basicAuthPassword,
@@ -189,9 +211,14 @@ func basicAuthHeader(password string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(basicAuthUser+":"+password))
 }
 
-func startupOptions(env map[string]string) laravel.Options {
+func startupOptions(t *testing.T, env map[string]string) laravel.Options {
+	t.Helper()
+
 	options := bootstrap.Options()
-	options.Config = laraveltest.Config()
+	cfg := laraveltest.Config()
+	cfg.Database.URL = tests.DatabaseURL(t)
+	cfg.Database.MaxConnections = 2
+	options.Config = cfg
 	options.Env = config.NewEnv(env)
 
 	return options

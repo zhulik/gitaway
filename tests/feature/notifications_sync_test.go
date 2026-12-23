@@ -13,7 +13,11 @@ import (
 )
 
 func TestSyncNotifications(t *testing.T) {
+	t.Parallel()
+
 	t.Run("first sync stores all pages and second sync costs 1 request", func(t *testing.T) {
+		t.Parallel()
+
 		client := tests.New(t)
 		gh := &fakeGitHub{threads: makeThreads(120, base)}
 		useGitHub(t, client, gh)
@@ -38,6 +42,8 @@ func TestSyncNotifications(t *testing.T) {
 	})
 
 	t.Run("new thread on top costs 2 requests and existing thread activity updates without duplicate", func(t *testing.T) {
+		t.Parallel()
+
 		client := tests.New(t)
 		gh := &fakeGitHub{threads: makeThreads(60, base)}
 		useGitHub(t, client, gh)
@@ -66,6 +72,8 @@ func TestSyncNotifications(t *testing.T) {
 	})
 
 	t.Run("deletion in fetched window does not trigger full sweep", func(t *testing.T) {
+		t.Parallel()
+
 		client := tests.New(t)
 		gh := &fakeGitHub{threads: makeThreads(120, base)}
 		useGitHub(t, client, gh)
@@ -90,6 +98,8 @@ func TestSyncNotifications(t *testing.T) {
 	})
 
 	t.Run("deletion on later page triggers full sweep via count mismatch", func(t *testing.T) {
+		t.Parallel()
+
 		client := tests.New(t)
 		gh := &fakeGitHub{threads: makeThreads(120, base)}
 		useGitHub(t, client, gh)
@@ -117,6 +127,8 @@ func TestSyncNotifications(t *testing.T) {
 	})
 
 	t.Run("tie on updated_at across page boundary is not deleted", func(t *testing.T) {
+		t.Parallel()
+
 		client := tests.New(t)
 		threads := makeThreads(60, base)
 		tieTime := base.Add(-49 * time.Minute)
@@ -139,6 +151,8 @@ func TestSyncNotifications(t *testing.T) {
 	})
 
 	t.Run("empty upstream clears table and mid-sync error preserves rows", func(t *testing.T) {
+		t.Parallel()
+
 		client := tests.New(t)
 		gh := &fakeGitHub{threads: makeThreads(60, base)}
 		useGitHub(t, client, gh)
@@ -168,6 +182,8 @@ func TestSyncNotifications(t *testing.T) {
 	})
 
 	t.Run("missing last page link still deletes a later-page thread", func(t *testing.T) {
+		t.Parallel()
+
 		client := tests.New(t)
 		gh := &fakeGitHub{threads: makeThreads(120, base), omitLastLink: true}
 		useGitHub(t, client, gh)
@@ -193,6 +209,8 @@ func TestSyncNotifications(t *testing.T) {
 	})
 
 	t.Run("stores titles longer than 255 characters", func(t *testing.T) {
+		t.Parallel()
+
 		client := tests.New(t)
 		title := strings.Repeat("a", 256)
 		gh := &fakeGitHub{threads: []fakeThread{{ID: "1", Title: title, UpdatedAt: base}}}

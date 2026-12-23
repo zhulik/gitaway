@@ -18,6 +18,8 @@ import (
 )
 
 func TestSyncRecordsImportedThreads(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(2, base)})
 
@@ -34,6 +36,8 @@ func TestSyncRecordsImportedThreads(t *testing.T) {
 }
 
 func TestEmptyIncrementalSuccessIsDiscarded(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base)})
 	syncNow(t, client, false)
@@ -45,6 +49,8 @@ func TestEmptyIncrementalSuccessIsDiscarded(t *testing.T) {
 }
 
 func TestEmptyFullSweepIsKept(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base)})
 	syncNow(t, client, false)
@@ -65,6 +71,8 @@ func TestEmptyFullSweepIsKept(t *testing.T) {
 }
 
 func TestFailedSyncsAreKept(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(60, base), failPage: 1})
 
@@ -77,6 +85,8 @@ func TestFailedSyncsAreKept(t *testing.T) {
 }
 
 func TestLockTimeoutKeepsAFailedSync(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{})
 
@@ -104,6 +114,8 @@ func TestLockTimeoutKeepsAFailedSync(t *testing.T) {
 }
 
 func TestLeftoverTriageOnlyIsRecorded(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(1, base), failSubjects: true}
 	useGitHub(t, client, gh)
@@ -126,6 +138,8 @@ func TestLeftoverTriageOnlyIsRecorded(t *testing.T) {
 }
 
 func TestScheduledSyncSkipsWhenTheLastRunJustFinished(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base)})
 
@@ -136,6 +150,8 @@ func TestScheduledSyncSkipsWhenTheLastRunJustFinished(t *testing.T) {
 }
 
 func TestRefreshIgnoresTheSkipAndAlwaysSweeps(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(1, base)}
 	useGitHub(t, client, gh)
@@ -157,6 +173,8 @@ func TestRefreshIgnoresTheSkipAndAlwaysSweeps(t *testing.T) {
 }
 
 func TestFailedFullSweepStillCountsForTheThirtyMinuteClock(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(1, base), failPage: 1}
 	useGitHub(t, client, gh)
@@ -192,6 +210,8 @@ func TestFailedFullSweepStillCountsForTheThirtyMinuteClock(t *testing.T) {
 }
 
 func TestCleanupRunsAfterASyncThatChangedTheInbox(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()}
 	useGitHub(t, client, gh)
@@ -214,6 +234,8 @@ func TestCleanupRunsAfterASyncThatChangedTheInbox(t *testing.T) {
 }
 
 func TestQuietThirtyMinuteFullSyncStillCleansUp(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()[3:]}
 	useGitHub(t, client, gh)
@@ -239,6 +261,8 @@ func TestQuietThirtyMinuteFullSyncStillCleansUp(t *testing.T) {
 }
 
 func TestEmptyRefreshDoesNotCleanUp(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()[3:]}
 	useGitHub(t, client, gh)
@@ -254,6 +278,8 @@ func TestEmptyRefreshDoesNotCleanUp(t *testing.T) {
 }
 
 func TestEnablingACleanupRuleDoesNotWriteASyncRow(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()}
 	useGitHub(t, client, gh)
@@ -279,6 +305,8 @@ func TestEnablingACleanupRuleDoesNotWriteASyncRow(t *testing.T) {
 }
 
 func TestSyncMarksOnlyItsOwnDismissalsDone(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()}
 	useGitHub(t, client, gh)
@@ -311,6 +339,8 @@ func TestSyncMarksOnlyItsOwnDismissalsDone(t *testing.T) {
 }
 
 func TestNotificationSyncsArePrunedAfterSevenDays(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	old := client.Create(factories.NotificationSync, func(sync *models.NotificationSync) {
 		started := client.Now().Add(-8 * 24 * time.Hour)
@@ -330,6 +360,8 @@ func TestNotificationSyncsArePrunedAfterSevenDays(t *testing.T) {
 }
 
 func TestSyncHistoryPages(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	sync := client.Create(factories.NotificationSync, func(row *models.NotificationSync) {
 		row.Full = true
@@ -360,6 +392,8 @@ func TestSyncHistoryPages(t *testing.T) {
 }
 
 func TestSyncJobDoesNotRetryAndTimesOutAtFiftySeconds(t *testing.T) {
+	t.Parallel()
+
 	opts := jobs.SyncNotifications{}.JobOptions()
 	if opts.Tries != 1 {
 		t.Fatalf("Tries = %d, want 1", opts.Tries)

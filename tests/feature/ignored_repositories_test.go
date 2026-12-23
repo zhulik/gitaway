@@ -16,6 +16,8 @@ func repositoryThreads() []fakeThread {
 }
 
 func TestIgnoringRepositoriesDismissesEverythingTheySent(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: repositoryThreads()}
 	useGitHub(t, client, gh)
@@ -37,6 +39,8 @@ func TestIgnoringRepositoriesDismissesEverythingTheySent(t *testing.T) {
 }
 
 func TestARepositoryGitHubDoesNotIgnoreKeepsItsNotifications(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: repositoryThreads(), failIgnoring: []string{"acme/api"}}
 	useGitHub(t, client, gh)

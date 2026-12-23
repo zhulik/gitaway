@@ -12,6 +12,8 @@ import (
 )
 
 func TestNotificationsIndexRendersFromDatabase(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	older := client.Create(factories.Notification, func(n *models.Notification) {
@@ -35,6 +37,8 @@ func TestNotificationsIndexRendersFromDatabase(t *testing.T) {
 }
 
 func TestNotificationsIndexNeverStartsASync(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	queued := queuetest.New(client)
 
@@ -47,6 +51,8 @@ func TestNotificationsIndexNeverStartsASync(t *testing.T) {
 }
 
 func TestNotificationsIndexHidesDismissedAndUntriagedRows(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	visible := client.Create(factories.Notification)
 	client.Create(factories.Notification, func(n *models.Notification) {
@@ -62,6 +68,8 @@ func TestNotificationsIndexHidesDismissedAndUntriagedRows(t *testing.T) {
 }
 
 func TestNotificationsRefreshSyncsFromGitHub(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(1, base)}
 	useGitHub(t, client, gh)
@@ -84,6 +92,8 @@ func TestNotificationsRefreshSyncsFromGitHub(t *testing.T) {
 }
 
 func TestNotificationsIndexListsSidebarRepositoriesByCount(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	client.Create(factories.Notification, inboxNotification("1", "zeta/tools", "Zeta one", base))
@@ -110,6 +120,8 @@ func TestNotificationsIndexListsSidebarRepositoriesByCount(t *testing.T) {
 }
 
 func TestNotificationsRepositoryPathFiltersTheList(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	client.Create(factories.Notification, inboxNotification("1", "acme/app", "App issue", base))
@@ -125,6 +137,8 @@ func TestNotificationsRepositoryPathFiltersTheList(t *testing.T) {
 }
 
 func TestNotificationsMissingRepositoryStillRenders(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	client.Create(factories.Notification, inboxNotification(
 		"1",
@@ -143,12 +157,16 @@ func TestNotificationsMissingRepositoryStillRenders(t *testing.T) {
 }
 
 func TestNotificationsRepositoriesIndexIsMissing(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	client.Get("/repositories").AssertNotFound()
 }
 
 func TestNotificationsSortReordersTheSidebar(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	older := client.Create(factories.Notification, inboxNotification("1", "zeta/tools", "Older zeta", base))
@@ -173,6 +191,8 @@ func TestNotificationsSortReordersTheSidebar(t *testing.T) {
 }
 
 func TestNotificationsInvalidSortFallsBackToTheDefault(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	client.Get("/?sort=nope&dir=sideways").
@@ -183,6 +203,8 @@ func TestNotificationsInvalidSortFallsBackToTheDefault(t *testing.T) {
 }
 
 func TestNotificationsSidebarIgnoresDismissedAndUntriagedRows(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	visible := client.Create(factories.Notification, inboxNotification(
 		"1",
@@ -210,6 +232,8 @@ func TestNotificationsSidebarIgnoresDismissedAndUntriagedRows(t *testing.T) {
 }
 
 func TestNotificationsRefreshKeepsTheFilteredURL(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(1, base)}
 	useGitHub(t, client, gh)

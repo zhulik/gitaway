@@ -12,6 +12,8 @@ import (
 )
 
 func TestSyncNotificationsJobStoresUnreadThreads(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(2, time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC))}
 	useGitHub(t, client, gh)

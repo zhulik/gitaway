@@ -8,8 +8,6 @@ linters:
         - gochecknoglobals
         - gomodguard
         - wsl
-        # Enable later, one by one:
-        - paralleltest
     settings:
         cyclop:
             max-complexity: 15

@@ -17,20 +17,6 @@ permissions:
 jobs:
     go:
         runs-on: ubuntu-latest
-        services:
-            postgres:
-                image: postgres:17-alpine
-                env:
-                    POSTGRES_USER: gitaway
-                    POSTGRES_PASSWORD: gitaway
-                    POSTGRES_DB: gitaway
-                ports:
-                    - 5432:5432
-                options: >-
-                    --health-cmd "pg_isready -U gitaway -d gitaway"
-                    --health-interval 2s
-                    --health-timeout 2s
-                    --health-retries 15
         steps:
             - uses: actions/checkout@v7
             - uses: jdx/mise-action@v5
@@ -46,8 +32,6 @@ jobs:
                       go-${{ runner.os }}-
             - run: golangci-lint run ./...
             - run: go test ./...
-              env:
-                  DATABASE_URL: postgres://gitaway:gitaway@127.0.0.1:5432/gitaway?sslmode=disable
 
     npm:
         runs-on: ubuntu-latest

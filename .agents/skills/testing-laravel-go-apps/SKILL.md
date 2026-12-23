@@ -29,7 +29,7 @@ For each endpoint you add or change, cover the applicable boundaries:
 
 Put feature tests in `tests/feature/` (`package feature_test`), organized by resource (e.g., `posts_test.go`, `published_posts_test.go`). Build the test client with `tests.New(t)` from `tests/tests.go`.
 
-Each test gets an isolated application and (with `laraveltest.RefreshDatabase` in `tests/tests.go`) an isolated database that rolls back automatically.
+Each test calls `t.Parallel()`, gets an isolated application from `tests.New`, and gets a private migrated PostgreSQL database. Isolation comes from that private database.
 
 ```go
 package feature_test
@@ -52,6 +52,7 @@ import (
 )
 
 func TestUsersCanCreateAPost(t *testing.T) {
+	t.Parallel()
 	client := tests.New(t)
 	user := client.Create(factories.User)
 	queued := queuetest.New(client)
@@ -96,10 +97,10 @@ func TestUsersCanCreateAPost(t *testing.T) {
 
 ## 2. Database, Factories & Seeders
 
-- Always keep `laraveltest.RefreshDatabase` enabled in `tests/tests.go`. Every test runs in a rolled-back transaction on an isolated database copy, so never write manual table-cleanup code or create tables inside tests (define schema changes in migrations).
-- Never hardcode auto-increment IDs like `1` in assertions—transaction rollbacks do not reset database sequences, so always reference the created model's actual `ID`.
+- `tests.New` gives each test a private migrated database and does not use `laraveltest.RefreshDatabase`. Never write manual table-cleanup code or create tables inside tests (define schema changes in migrations). Do not add `RefreshDatabase` back.
+- Prefer the created model's actual `ID` in assertions rather than hardcoding auto-increment IDs like `1`.
 - Create records inline with `client.Create(factories.User)` and `client.CreateMany(3, factories.Post.For(user))`. When several relationships match, use `For(user, "editor")`. Add a factory in `database/factories/` for each new model.
-- Use `client.Seed("posts")` only when a test needs a larger fixture graph, and use `laraveltest.SeedOnce("roles")` beside `RefreshDatabase` in `tests/tests.go` when almost every test needs shared baseline reference data.
+- Use `client.Seed("posts")` only when a test needs a larger fixture graph. Do not use `laraveltest.SeedOnce`; it requires `RefreshDatabase`.
 
 ## 3. Faking Subsystems
 
@@ -130,6 +131,7 @@ Invoke a single job attempt directly with `client.Attempt(...)` and assert its o
 
 ```go
 func TestProcessingAPostPublishesIt(t *testing.T) {
+	t.Parallel()
 	client := tests.New(t)
 	post := client.Create(factories.Post)
 	emails := mailtest.New(client)
@@ -164,3 +166,5 @@ Use `client.Travel(25 * time.Hour)`, `client.TravelTo(...)`, `client.Freeze()`, 
 go test ./...
 go test ./tests/feature -run TestUsersCanCreateAPost
 ```
+
+Tests need Docker. They start their own PostgreSQL and run in parallel. They do not need Compose PostgreSQL (`mise run db:up`). Every top-level `Test` function and every `t.Run` subtest calls `t.Parallel()`.

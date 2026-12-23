@@ -14,6 +14,8 @@ import (
 )
 
 func TestSyncStoresWhoOpenedTheSubject(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: []fakeThread{
 		{ID: "1", UpdatedAt: base, AuthorID: 7},
@@ -34,6 +36,8 @@ func TestSyncStoresWhoOpenedTheSubject(t *testing.T) {
 }
 
 func TestIgnoringAnAuthorAppliesToOldAndNewThreads(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(3, base)}
 	gh.threads[2].AuthorID = 8
@@ -56,6 +60,8 @@ func TestIgnoringAnAuthorAppliesToOldAndNewThreads(t *testing.T) {
 }
 
 func TestUnignoringAnAuthor(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 
 	author := models.IgnoredAuthor{GitHubID: 7, Login: "dependabot[bot]"}
@@ -73,6 +79,8 @@ func TestUnignoringAnAuthor(t *testing.T) {
 }
 
 func TestIgnoringIsRejectedForYourselfAndUnknownAuthors(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: []fakeThread{
 		{ID: "1", UpdatedAt: base, AuthorID: viewerID},
@@ -92,6 +100,8 @@ func TestIgnoringIsRejectedForYourselfAndUnknownAuthors(t *testing.T) {
 }
 
 func TestAnUnavailableSubjectStaysVisible(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base), missingSubjects: []string{"1"}})
 
@@ -102,6 +112,8 @@ func TestAnUnavailableSubjectStaysVisible(t *testing.T) {
 }
 
 func TestAFailedLookupIsRetriedByTheNextSync(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(1, base), failSubjects: true}
 	useGitHub(t, client, gh)
@@ -116,6 +128,8 @@ func TestAFailedLookupIsRetriedByTheNextSync(t *testing.T) {
 }
 
 func TestLookupsAreCappedPerSync(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(230, base)}
 	useGitHub(t, client, gh)
@@ -128,6 +142,8 @@ func TestLookupsAreCappedPerSync(t *testing.T) {
 }
 
 func TestRowsFromBeforeTriageAreBackfilled(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(1, base)}
 	useGitHub(t, client, gh)
@@ -158,6 +174,8 @@ func mergedThreads() []fakeThread {
 }
 
 func TestMergedPullRequestsAreKeptByDefault(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: mergedThreads()})
 
@@ -168,6 +186,8 @@ func TestMergedPullRequestsAreKeptByDefault(t *testing.T) {
 }
 
 func TestSyncSkipsMergedPullRequestsWhenEnabled(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()}
 	useGitHub(t, client, gh)
@@ -183,6 +203,8 @@ func TestSyncSkipsMergedPullRequestsWhenEnabled(t *testing.T) {
 }
 
 func TestEnablingTheMergedRuleCleansTheList(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()}
 	useGitHub(t, client, gh)
@@ -197,6 +219,8 @@ func TestEnablingTheMergedRuleCleansTheList(t *testing.T) {
 }
 
 func TestTheFullSyncCatchesALaterMerge(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()[3:]}
 	useGitHub(t, client, gh)
@@ -213,6 +237,8 @@ func TestTheFullSyncCatchesALaterMerge(t *testing.T) {
 }
 
 func TestReadMergedPullRequestsLeaveTheGitHubInbox(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: []fakeThread{
 		{ID: "1", UpdatedAt: base, Type: "PullRequest", Reason: "subscribed", Merged: true, Read: true},
@@ -237,6 +263,8 @@ func TestReadMergedPullRequestsLeaveTheGitHubInbox(t *testing.T) {
 }
 
 func TestRefreshMarksReadMergedPullRequestsDone(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{}
 	useGitHub(t, client, gh)
@@ -260,6 +288,8 @@ func TestRefreshMarksReadMergedPullRequestsDone(t *testing.T) {
 }
 
 func TestAMergeIsFoundOnceItsRepositoryBecomesReadable(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: mergedThreads()[:1], missingSubjects: []string{"1"}}
 	useGitHub(t, client, gh)
@@ -275,6 +305,8 @@ func TestAMergeIsFoundOnceItsRepositoryBecomesReadable(t *testing.T) {
 }
 
 func TestClosedPullRequestsLeaveOnlyWhenTheirRuleIsOn(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: []fakeThread{
 		{ID: "1", UpdatedAt: base, Type: "PullRequest", Reason: "subscribed", State: "closed"},

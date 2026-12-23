@@ -19,6 +19,8 @@ func readThreads() []fakeThread {
 }
 
 func TestReadNotificationsAreKeptByDefault(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: readThreads()}
 	useGitHub(t, client, gh)
@@ -31,6 +33,8 @@ func TestReadNotificationsAreKeptByDefault(t *testing.T) {
 }
 
 func TestEnablingTheReadRuleMarksReadThreadsDone(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: readThreads()}
 	useGitHub(t, client, gh)
@@ -51,6 +55,8 @@ func TestEnablingTheReadRuleMarksReadThreadsDone(t *testing.T) {
 }
 
 func TestSyncsMarkThreadsReadLaterDone(t *testing.T) {
+	t.Parallel()
+
 	client := tests.New(t)
 	gh := &fakeGitHub{}
 	useGitHub(t, client, gh)
