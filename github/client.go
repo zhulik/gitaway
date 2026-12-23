@@ -172,35 +172,49 @@ func (c *Client) InboxPage(ctx context.Context, page int) ([]Notification, bool,
 	return out, resp.NextPage != 0, nil
 }
 
-// NotificationsHead returns the unread notification page count when GitHub
-// reports it, whether that count is known, and the newest unread thread.
-func (c *Client) NotificationsHead(ctx context.Context) (int, bool, *Notification, error) {
+// NotificationHead is the newest unread thread and GitHub's unread count when
+// the list response reports it.
+type NotificationHead struct {
+	Newest     *Notification
+	Total      int
+	TotalKnown bool
+}
+
+// NotificationsHead returns the newest unread thread and GitHub's unread count
+// when the list response reports it.
+func (c *Client) NotificationsHead(ctx context.Context) (NotificationHead, error) {
 	err := c.ready()
 	if err != nil {
-		return 0, false, nil, err
+		return NotificationHead{}, err
 	}
 
 	opts := &gh.NotificationListOptions{Page: 1, PerPage: 1}
 
 	items, resp, err := c.api.Activity.ListNotifications(ctx, opts)
 	if err != nil {
-		return 0, false, nil, fmt.Errorf("github: fetch notifications head: %w", err)
+		return NotificationHead{}, fmt.Errorf("github: fetch notifications head: %w", err)
 	}
 
 	if len(items) == 0 {
-		return 0, true, nil, nil
+		return NotificationHead{TotalKnown: true}, nil
 	}
 
 	newest := toNotification(items[0])
+	head := NotificationHead{Newest: &newest}
+
 	if resp != nil && resp.LastPage > 0 {
-		return resp.LastPage, true, &newest, nil
+		head.Total = resp.LastPage
+		head.TotalKnown = true
+
+		return head, nil
 	}
 
 	if resp == nil || resp.NextPage == 0 {
-		return len(items), true, &newest, nil
+		head.Total = len(items)
+		head.TotalKnown = true
 	}
 
-	return 0, false, &newest, nil
+	return head, nil
 }
 
 func (c *Client) ready() error {

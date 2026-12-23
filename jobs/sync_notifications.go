@@ -100,12 +100,12 @@ func (j SyncNotifications) runLocked(ctx context.Context, record *models.Notific
 		details: record.Details.V,
 	}
 
-	syncErr := s.run(ctx, full)
+	syncErr := s.run(ctx)
 	if syncErr == nil && s.swept && !record.Full {
 		record.Full = true
 	}
 
-	if syncErr == nil && s.shouldCleanup(j.Refresh, scheduledFull) {
+	if syncErr == nil && (scheduledFull || s.details.Worked() || s.triaged) {
 		err = s.cleanup(ctx)
 		if err != nil {
 			syncErr = err
@@ -175,8 +175,8 @@ type syncer struct {
 	swept     bool
 }
 
-func (s *syncer) run(ctx context.Context, full bool) error {
-	err := s.fetch(ctx, full)
+func (s *syncer) run(ctx context.Context) error {
+	err := s.pull(ctx)
 	if err != nil {
 		_ = s.persistProgress(ctx)
 
@@ -214,14 +214,6 @@ func (s *syncer) persistProgress(ctx context.Context) error {
 	return saveSync(ctx, s.record)
 }
 
-func (s *syncer) shouldCleanup(_, scheduledFull bool) bool {
-	if scheduledFull {
-		return true
-	}
-
-	return s.details.Worked() || s.triaged
-}
-
 func (s *syncer) announce(ctx context.Context) error {
 	if s.dismissed {
 		pending, err := model.Query[models.Notification]().Scope(models.Dismissed).Exists(ctx)
@@ -247,37 +239,41 @@ func (s *syncer) announce(ctx context.Context) error {
 	return nil
 }
 
-func (s *syncer) fetch(ctx context.Context, full bool) error {
-	if !full {
-		var err error
-
-		full, err = missesSubjectURLs(ctx)
-		if err != nil {
-			return err
-		}
-
-		if !full {
-			full, err = missesDraft(ctx)
-			if err != nil {
-				return err
-			}
-		}
-	}
-
-	if full {
+func (s *syncer) pull(ctx context.Context) error {
+	if s.record.Full {
 		return s.sweep(ctx)
 	}
 
-	total, totalKnown, newest, err := s.gh.NotificationsHead(ctx)
+	missing, err := missesSubjectURLs(ctx)
+	if err != nil {
+		return err
+	}
+
+	if !missing {
+		missing, err = missesDraft(ctx)
+		if err != nil {
+			return err
+		}
+	}
+
+	if missing {
+		return s.sweep(ctx)
+	}
+
+	return s.fetch(ctx)
+}
+
+func (s *syncer) fetch(ctx context.Context) error {
+	head, err := s.gh.NotificationsHead(ctx)
 	if err != nil {
 		return fmt.Errorf("fetch github notification head: %w", err)
 	}
 
-	if newest == nil {
+	if head.Newest == nil {
 		return s.remove(ctx, model.Query[models.Notification]())
 	}
 
-	matches, err := s.headMatches(ctx, *newest)
+	matches, err := s.headMatches(ctx, *head.Newest)
 	if err != nil {
 		return err
 	}
@@ -293,7 +289,7 @@ func (s *syncer) fetch(ctx context.Context, full bool) error {
 		}
 	}
 
-	if !totalKnown {
+	if !head.TotalKnown {
 		return s.sweep(ctx)
 	}
 
@@ -302,7 +298,7 @@ func (s *syncer) fetch(ctx context.Context, full bool) error {
 		return fmt.Errorf("count stored notifications: %w", err)
 	}
 
-	if localCount != total {
+	if localCount != head.Total {
 		return s.sweep(ctx)
 	}
 

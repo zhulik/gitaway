@@ -61,6 +61,8 @@ func (s *syncer) triage(ctx context.Context) error {
 			ready = append(ready, lookup{notification: notification, done: true})
 		case len(unknown) < triageLookupsPerRun:
 			unknown = append(unknown, notification)
+		default:
+			// Author is known and this run already filled the lookup cap.
 		}
 	}
 
