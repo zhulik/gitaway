@@ -94,3 +94,32 @@ func recordOutcome(ctx context.Context, counter metric.Int64Counter, outcome str
 
 	counter.Add(ctx, int64(count), metric.WithAttributes(attribute.String("outcome", outcome)))
 }
+
+// PullRequests records OpenTelemetry metrics for pull request actions performed
+// from Gitaway.
+type PullRequests struct {
+	merged metric.Int64Counter
+}
+
+// NewPullRequests creates a PullRequests metrics reporter backed by provider.
+func NewPullRequests(provider metric.MeterProvider) (PullRequests, error) {
+	meter := provider.Meter(notificationsMeterScope)
+
+	merged, err := meter.Int64Counter(
+		"gitaway.pull_requests.merged",
+		metric.WithDescription("Total number of pull requests merged from Gitaway."),
+		metric.WithUnit("{pull_request}"),
+	)
+	if err != nil {
+		return PullRequests{}, fmt.Errorf("create merged pull requests counter: %w", err)
+	}
+
+	return PullRequests{
+		merged: merged,
+	}, nil
+}
+
+// RecordMerged increments the merged pull requests counter by one.
+func (p PullRequests) RecordMerged(ctx context.Context) {
+	p.merged.Add(ctx, 1)
+}

@@ -371,3 +371,51 @@ func TestMetricsRegisterUnreadGauge(t *testing.T) {
 		t.Fatal("missing gitaway.notifications.unread metric")
 	}
 }
+
+func TestMetricsPullRequestsMerged(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+
+	prMetrics, err := metrics.NewPullRequests(provider)
+	if err != nil {
+		t.Fatalf("metrics.NewPullRequests: %v", err)
+	}
+
+	ctx := context.Background()
+	prMetrics.RecordMerged(ctx)
+	prMetrics.RecordMerged(ctx)
+
+	var collected metricdata.ResourceMetrics
+
+	err = reader.Collect(ctx, &collected)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+
+	found := false
+
+	for _, scope := range collected.ScopeMetrics {
+		for _, metricItem := range scope.Metrics {
+			if metricItem.Name != "gitaway.pull_requests.merged" {
+				continue
+			}
+
+			found = true
+
+			sum, ok := metricItem.Data.(metricdata.Sum[int64])
+			if !ok || len(sum.DataPoints) != 1 {
+				t.Fatalf("unexpected counter data: %#v", metricItem.Data)
+			}
+
+			if got := sum.DataPoints[0].Value; got != 2 {
+				t.Errorf("merged count = %d, want 2", got)
+			}
+		}
+	}
+
+	if !found {
+		t.Fatal("missing gitaway.pull_requests.merged metric")
+	}
+}

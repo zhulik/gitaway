@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
+
+	"go.opentelemetry.io/otel"
 
 	"go.laravel.com/model"
 
 	"app/github"
+	"app/metrics"
 	"app/models"
 	"app/services"
 )
@@ -109,6 +113,8 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 		return false, mergeFailed(notification, err)
 	}
 
+	mergedByGitaway := false
+
 	if !subject.Merged {
 		if subject.State != models.StateOpen || subject.Draft {
 			return false, mergeFailed(notification, errNotOpen)
@@ -119,6 +125,8 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 			return false, mergeFailed(notification, err)
 		}
 
+		mergedByGitaway = err == nil
+
 		subject, err = gh.Subject(ctx, *notification.SubjectURL)
 		if err != nil {
 			return false, mergeFailed(notification, err)
@@ -126,6 +134,15 @@ func mergeAndDismiss(ctx context.Context, gh *github.Client, notification models
 
 		if !subject.Merged {
 			return false, mergeFailed(notification, github.ErrNotMerged)
+		}
+	}
+
+	if mergedByGitaway {
+		prMetrics, metricErr := metrics.NewPullRequests(otel.GetMeterProvider())
+		if metricErr != nil {
+			slog.WarnContext(ctx, "failed to create pull request metrics", "error", metricErr)
+		} else {
+			prMetrics.RecordMerged(ctx)
 		}
 	}
 
