@@ -89,6 +89,8 @@ PostgreSQL stays outside the image. Point `DATABASE_URL` at that database.
 
 The browser reads Reverb connection settings from the runtime Inertia shared prop `reverb` instead of Vite build-time env vars. When `BROADCAST_CONNECTION=reverb`, the HTTP server exposes `key`, `host`, `port`, and `scheme` from `VITE_REVERB_*` (falling back to `REVERB_*`). If `host` is empty, the browser connects to the current page hostname.
 
+When running behind a reverse proxy or ingress that terminates TLS, set `TRUSTED_PROXIES` to a comma-separated list of proxy IPs or CIDR ranges (e.g. `10.0.0.0/8`), or `*` to trust the calling proxy, so `X-Forwarded-*` headers are honored for redirects and generated URLs.
+
 ## Optional Basic Auth
 
 Set both `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` to require HTTP Basic Auth on the app and on Reverb. Leave both empty to keep the current open localhost behavior. If only one is set, every command refuses to start.

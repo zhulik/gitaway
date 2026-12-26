@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	laravel "go.laravel.com"
@@ -73,12 +74,37 @@ func Options() laravel.Options {
 const metricsFlushEvery = 24 * time.Hour
 
 func register(app *laravel.Registrar) error {
+	registerTrustedProxies(app)
+
 	err := registerAuth(app)
 	if err != nil {
 		return err
 	}
 
 	return registerMetrics(app)
+}
+
+func registerTrustedProxies(app *laravel.Registrar) {
+	proxies := parseTrustedProxies(app.Env().String("TRUSTED_PROXIES"))
+	if len(proxies) == 0 {
+		return
+	}
+
+	app.Middleware(func(mw *laravel.Middleware) {
+		mw.Proxies = proxies
+	})
+}
+
+func parseTrustedProxies(raw string) []string {
+	var proxies []string
+
+	for part := range strings.SplitSeq(raw, ",") {
+		if trimmed := strings.TrimSpace(part); trimmed != "" {
+			proxies = append(proxies, trimmed)
+		}
+	}
+
+	return proxies
 }
 
 func registerMetrics(app *laravel.Registrar) error {
