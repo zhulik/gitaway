@@ -3,6 +3,7 @@ package bootstrap
 import (
 	"context"
 	"fmt"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/auth"
@@ -21,6 +22,7 @@ import (
 	"app/database/seeders"
 	"app/jobs"
 	"app/listeners"
+	"app/metrics"
 	"app/models"
 	"app/oidcauth"
 	"app/resources"
@@ -39,7 +41,7 @@ func Options() laravel.Options {
 			Channels: routes.Channels,
 			Health:   "/up",
 		},
-		Register: registerAuth,
+		Register: register,
 		Middleware: func(stack *laravel.Middleware, _ *config.Config) {
 			// gitaway_oidc is HMAC-signed by oidcauth and must stay unencrypted so
 			// API and Reverb middleware can verify it outside the web group (PLAN-0005).
@@ -66,6 +68,49 @@ func Options() laravel.Options {
 
 		Services: laravel.BuildServices(services.New),
 	}
+}
+
+const metricsFlushEvery = 24 * time.Hour
+
+func register(app *laravel.Registrar) error {
+	err := registerAuth(app)
+	if err != nil {
+		return err
+	}
+
+	return registerMetrics(app)
+}
+
+func registerMetrics(app *laravel.Registrar) error {
+	cfg := metrics.Load(app.Env())
+	if !cfg.Enabled() {
+		return nil
+	}
+
+	provider, err := metrics.Start(context.Background(), cfg, app.Config().App.Name)
+	if err != nil {
+		return fmt.Errorf("start metrics: %w", err)
+	}
+
+	httpMetrics, err := metrics.NewHTTP(provider)
+	if err != nil {
+		return fmt.Errorf("create http metrics middleware: %w", err)
+	}
+
+	app.Middleware(func(mw *laravel.Middleware) {
+		mw.Global.Append(httpMetrics)
+	})
+
+	app.Ticks(laravel.Tick{
+		Name:          "metrics.flush",
+		Every:         metricsFlushEvery,
+		RunOnShutdown: true,
+		Run: func(ctx context.Context) error {
+			return provider.ForceFlush(ctx)
+		},
+	})
+
+	return nil
 }
 
 func registerAuth(app *laravel.Registrar) error {

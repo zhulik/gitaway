@@ -93,6 +93,10 @@ There is no login page. One `GITHUB_TOKEN` is shared for every request. Basic Au
 - **Basic Auth:** `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` must both be set or both be empty. When set, the app and Reverb require HTTP Basic Auth.
 - **OIDC (e.g. Authelia):** `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET` must all be set or all be empty. When set, Gitaway discovers endpoints via `/.well-known/openid-configuration` (unless `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, and `OIDC_USERINFO_URL` are all provided), redirects guests through `go.laravel.com/auth/social`, enforces optional email/group allowlists, issues a signed `gitaway_oidc` cookie (excluded from `EncryptCookies` so API and Reverb middleware can verify it), and exposes a Logout action in the navigation bar. `/up` stays open.
 
+### Observability
+
+Gitaway does not expose a `/metrics` HTTP endpoint. Instead, `metrics/` pushes OpenTelemetry metrics (including Go runtime metrics and HTTP server metrics: `http.server.request.count`, `http.server.request.duration`, and `http.server.active_requests` labeled by method, route pattern, and status code) over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` (with `/v1/metrics` appended) or `OTEL_EXPORTER_OTLP_METRICS_ENDPOINT` is set, respecting `OTEL_SDK_DISABLED=true` and `OTEL_METRICS_EXPORTER=none`. Shared variables (`OTEL_EXPORTER_OTLP_ENDPOINT`, `OTEL_EXPORTER_OTLP_HEADERS`, `OTEL_SERVICE_NAME`, `OTEL_RESOURCE_ATTRIBUTES`) work for both Laravel tracing and Gitaway metrics.
+
 The multi-user gap is recorded in [TECH_DEBT.md](TECH_DEBT.md).
 
 ## See also
