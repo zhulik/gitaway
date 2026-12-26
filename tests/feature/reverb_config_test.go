@@ -52,7 +52,9 @@ func TestReverbConfigSharedPropPrefersViteReverbOverrides(t *testing.T) {
 
 	client := tests.New(t, laraveltest.Env(map[string]string{
 		"BROADCAST_CONNECTION": "reverb",
+		"REVERB_APP_ID":        "gitaway",
 		"REVERB_APP_KEY":       "internal-key",
+		"REVERB_APP_SECRET":    "super-secret",
 		"REVERB_HOST":          "gitaway-reverb",
 		"REVERB_PORT":          "8080",
 		"REVERB_SCHEME":        "http",
