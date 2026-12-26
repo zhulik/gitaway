@@ -171,5 +171,6 @@ func share(r *web.Request) (inertia.Props, error) {
 		"name":        config.From(r).App.Name,
 		"status":      r.Session().Get("status"),
 		"oidcEnabled": svc.OIDC.Enabled(),
+		"reverb":      svc.Reverb,
 	}, nil
 }

@@ -87,6 +87,8 @@ docker run --rm --env-file .env gitaway reverb:start
 
 PostgreSQL stays outside the image. Point `DATABASE_URL` at that database.
 
+The browser reads Reverb connection settings from the runtime Inertia shared prop `reverb` instead of Vite build-time env vars. When `BROADCAST_CONNECTION=reverb`, the HTTP server exposes `key`, `host`, `port`, and `scheme` from `VITE_REVERB_*` (falling back to `REVERB_*`). If `host` is empty, the browser connects to the current page hostname.
+
 ## Optional Basic Auth
 
 Set both `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` to require HTTP Basic Auth on the app and on Reverb. Leave both empty to keep the current open localhost behavior. If only one is set, every command refuses to start.
