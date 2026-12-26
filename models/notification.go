@@ -1,6 +1,7 @@
 package models
 
 import (
+	"slices"
 	"time"
 
 	"go.laravel.com/model"
@@ -55,15 +56,17 @@ type Notification struct {
 	Unread          bool       `json:"unread"`
 }
 
+var authorSubjects = []string{
+	SubjectPullRequest,
+	SubjectIssue,
+	SubjectCommit,
+	SubjectRelease,
+}
+
 // HasAuthor reports whether GitHub exposes who opened the subject, which it
 // does not for CI runs, discussions, security alerts and invitations.
 func (n Notification) HasAuthor() bool {
-	switch n.SubjectType {
-	case SubjectPullRequest, SubjectIssue, SubjectCommit, SubjectRelease:
-		return n.SubjectURL != nil
-	default:
-		return false
-	}
+	return slices.Contains(authorSubjects, n.SubjectType) && n.SubjectURL != nil
 }
 
 // IsDirectRequest reports whether the notification asks something of the user
@@ -79,34 +82,34 @@ func (n Notification) IsDirectRequest() bool {
 
 // Dismissed matches notifications the user has marked as done.
 func Dismissed[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereNotNull[T]("dismissed_at")(q)
+	return q.WhereNotNull("dismissed_at")
 }
 
 // NotDismissed matches notifications that have not been marked as done.
 func NotDismissed[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereNull[T]("dismissed_at")(q)
+	return q.WhereNull("dismissed_at")
 }
 
 // Triaged matches notifications that have been looked up.
 func Triaged[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereNotNull[T]("triaged_at")(q)
+	return q.WhereNotNull("triaged_at")
 }
 
 // NotTriaged matches notifications that still need a lookup.
 func NotTriaged[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereNull[T]("triaged_at")(q)
+	return q.WhereNull("triaged_at")
 }
 
 // MissingDraft matches rows whose draft flag has not been looked up yet. Was
 // implemented as part of PLAN-0001.
 func MissingDraft[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereNull[T]("draft")(q)
+	return q.WhereNull("draft")
 }
 
 // PullRequest matches notifications whose subject is a pull request. Was
 // implemented as part of PLAN-0001.
 func PullRequest[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereEq[T]("subject_type", SubjectPullRequest)(q)
+	return q.WhereEq("subject_type", SubjectPullRequest)
 }
 
 // MissingPullRequestDraft matches pull requests that have a subject URL and
@@ -118,17 +121,30 @@ func MissingPullRequestDraft[T any](q *model.Builder[T]) *model.Builder[T] {
 // ForSubjectURL matches notifications for one GitHub subject. Was implemented
 // as part of PLAN-0001.
 func ForSubjectURL[T any](subjectURL string) func(*model.Builder[T]) *model.Builder[T] {
-	return whereEq[T]("subject_url", subjectURL)
+	return func(q *model.Builder[T]) *model.Builder[T] {
+		return q.WhereEq("subject_url", subjectURL)
+	}
 }
 
 // HasSubjectURL matches notifications that store a GitHub subject URL.
 func HasSubjectURL[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereNotNull[T]("subject_url")(q)
+	return q.WhereNotNull("subject_url")
 }
 
 // MissingSubjectURL matches notifications that have no stored subject URL.
 func MissingSubjectURL[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereNull[T]("subject_url")(q)
+	return q.WhereNull("subject_url")
+}
+
+// AuthorSubject matches notifications whose subject type has an author on GitHub.
+func AuthorSubject[T any](q *model.Builder[T]) *model.Builder[T] {
+	return q.WhereIn("subject_type", authorSubjects)
+}
+
+// MissingAuthorSubjectURL matches untriaged author-bearing notifications that
+// have no stored subject URL.
+func MissingAuthorSubjectURL[T any](q *model.Builder[T]) *model.Builder[T] {
+	return q.Scope(NotTriaged[T]).Scope(MissingSubjectURL[T]).Scope(AuthorSubject[T])
 }
 
 // Visible matches notifications that belong in the inbox.
@@ -138,7 +154,9 @@ func Visible[T any](q *model.Builder[T]) *model.Builder[T] {
 
 // ForRepository matches notifications from one GitHub repository.
 func ForRepository[T any](repository string) func(*model.Builder[T]) *model.Builder[T] {
-	return whereEq[T]("repository", repository)
+	return func(q *model.Builder[T]) *model.Builder[T] {
+		return q.WhereEq("repository", repository)
+	}
 }
 
 // AwaitingTriage matches rows that were never looked up or whose thread has

@@ -15,10 +15,7 @@ import (
 	"app/models"
 )
 
-const (
-	triageLookupsPerRun = 200
-	concurrentLookups   = 4
-)
+const concurrentLookups = 4
 
 // Lookup represents a notification subject lookup. Exported as part of PLAN-0006.
 type Lookup struct {

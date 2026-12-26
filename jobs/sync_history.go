@@ -20,7 +20,6 @@ import (
 
 const (
 	syncSkipWithin = 10 * time.Second
-	fullSyncEvery  = 30 * time.Minute
 	syncErrorLimit = 200
 )
 

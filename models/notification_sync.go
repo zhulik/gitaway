@@ -60,10 +60,10 @@ func (d NotificationSyncDetails) Worked() bool {
 
 // Finished matches syncs that have a finished_at timestamp.
 func Finished[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereNotNull[T]("finished_at")(q)
+	return q.WhereNotNull("finished_at")
 }
 
 // Full matches syncs that swept the whole GitHub inbox.
 func Full[T any](q *model.Builder[T]) *model.Builder[T] {
-	return whereEq[T]("full", true)(q)
+	return q.WhereEq("full", true)
 }

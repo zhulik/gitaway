@@ -28,7 +28,7 @@ Gitaway layout, packages, and main processes are in [docs/architecture.md](docs/
 - For the context and intentions behind code that names a plan, read the matching file under `docs/plans/`. `PLAN-0001` is `docs/plans/0001-merge-pull-requests.md`.
 - Keep tests straightforward and focused on app behavior. Write HTTP feature tests (`client.Get`, `client.Post`, etc.) with subsystem fakes (`queuetest.New`, `mailtest.New`, etc.), and test jobs, listeners, and scheduled logic directly in their own test files. Verify changes with real tests rather than throwaway scripts, and do not test framework behavior itself.
 - Prefer reusable, composable model scopes for query constraints. Put each atomic filter on the model (`Dismissed`, `NotDismissed`, `Finished`) and compose them with `Scope` (`Visible` is `NotDismissed` + `Triaged`) instead of repeating `WhereNull` / `WhereEq` at call sites. When a constraint is reused, or is a named domain state, extract a scope rather than inlining the columns.
-- Write scopes as generics (`func Dismissed[T any](q *model.Builder[T]) *model.Builder[T]`) so they are not tied to one model struct. Share the column clauses through the generic helpers in `models/scopes.go`. Call sites can still pass the scope by name: `Scope(models.Dismissed)`.
+- Write scopes as generics (`func Dismissed[T any](q *model.Builder[T]) *model.Builder[T]`) so they are not tied to one model struct. Call sites can still pass the scope by name: `Scope(models.Dismissed)`.
 
 ## Documentation
 
