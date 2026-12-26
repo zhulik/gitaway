@@ -162,6 +162,39 @@ func TestInboxPageAsksForReadThreadsThatAreNotDone(t *testing.T) {
 	}
 }
 
+func TestNotificationPagesStopsEarly(t *testing.T) {
+	t.Parallel()
+
+	var pages []string
+
+	client := testClient(t, func(writer http.ResponseWriter, r *http.Request) {
+		page := r.URL.Query().Get("page")
+		pages = append(pages, page)
+
+		if page == "1" {
+			writer.Header().Set("Link", `<`+r.URL.Scheme+`://`+r.Host+`/notifications?page=2>; rel="next"`)
+		}
+
+		writeJSON(t, writer, []any{notificationPayload(page, "Issue", nil)})
+	})
+
+	var seen []string
+
+	for items, err := range client.NotificationPages(t.Context()) {
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		seen = append(seen, items[0].ID)
+
+		break
+	}
+
+	if len(pages) != 1 || len(seen) != 1 || seen[0] != "1" {
+		t.Fatalf("pages=%v seen=%v, want only page 1", pages, seen)
+	}
+}
+
 const (
 	jsonMerged    = "merged"
 	jsonAvatarURL = "avatar_url"

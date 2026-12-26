@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/workflow"
 
 	"app/actions"
+	"app/github"
 	"app/jobs"
 	"app/models"
 	"app/services"
@@ -82,26 +83,20 @@ func (s SyncNotifications) Handle(run *workflow.Run) error {
 }
 
 func (s SyncNotifications) runBody(run *workflow.Run, state *syncState) error {
-	err := s.runSyncStep(run, state, "pull", func(ctx context.Context, syncer *workflowSyncer) error {
-		return syncer.pull(ctx)
-	})
+	err := s.runSyncStep(run, state, "pull", pullNotifications)
 	if err != nil {
 		return err
 	}
 
 	s.stepViewer(run)
 
-	err = s.runSyncStep(run, state, "triage", func(ctx context.Context, syncer *workflowSyncer) error {
-		return syncer.triage(ctx)
-	})
+	err = s.runSyncStep(run, state, "triage", triageNotifications)
 	if err != nil {
 		return err
 	}
 
 	if state.ScheduledFull || state.Details.Worked() || state.Triaged {
-		return s.runSyncStep(run, state, "cleanup", func(ctx context.Context, syncer *workflowSyncer) error {
-			return syncer.cleanup(ctx)
-		})
+		return s.runSyncStep(run, state, "cleanup", runCleanup)
 	}
 
 	return nil
@@ -168,9 +163,7 @@ func (SyncNotifications) stepViewer(run *workflow.Run) {
 }
 
 func (s SyncNotifications) stepMarkDone(run *workflow.Run, state *syncState) error {
-	return s.runSyncStep(run, state, "mark_done", func(ctx context.Context, syncer *workflowSyncer) error {
-		return syncer.markDismissedDone(ctx)
-	})
+	return s.runSyncStep(run, state, "mark_done", markDismissedDone)
 }
 
 func (s SyncNotifications) runMarkDoneAndFinish(run *workflow.Run, state *syncState, originalErr error) error {
@@ -195,10 +188,7 @@ func (SyncNotifications) runFinish(run *workflow.Run, state *syncState, original
 			return nil //nolint:nilerr // originalErr is returned by Handle after recording the failure
 		}
 
-		syncer := newWorkflowSyncer(services.From(ctx).GitHub, &record, current.Details)
-		syncer.changed = current.Changed
-		syncer.dismissed = current.Dismissed
-		_ = syncer.announce(ctx)
+		_ = announce(ctx, current)
 
 		if !current.Changed && !current.Details.Worked() && !current.Full {
 			_ = jobs.DiscardSync(ctx, &record)
@@ -221,7 +211,7 @@ func (SyncNotifications) runSyncStep(
 	run *workflow.Run,
 	state *syncState,
 	name string,
-	work func(ctx context.Context, syncer *workflowSyncer) error,
+	work func(ctx context.Context, gh *github.Client, state *syncState) error,
 ) error {
 	recordID := state.RecordID
 	current := *state
@@ -232,20 +222,16 @@ func (SyncNotifications) runSyncStep(
 			return current, fmt.Errorf("load notification sync %d: %w", recordID, err)
 		}
 
-		syncer := newWorkflowSyncer(services.From(ctx).GitHub, &record, current.Details)
+		updated := current
 
-		workErr := work(ctx, syncer)
-		if syncer.changed || syncer.swept {
-			_ = syncer.persistProgress(ctx)
+		workErr := work(ctx, services.From(ctx).GitHub, &updated)
+		if updated.Swept {
+			updated.Full = true
 		}
 
-		updated := current
-		updated.Full = updated.Full || syncer.swept
-		updated.Swept = updated.Swept || syncer.swept
-		updated.Changed = updated.Changed || syncer.changed
-		updated.Dismissed = updated.Dismissed || syncer.dismissed
-		updated.Triaged = updated.Triaged || syncer.triaged
-		updated.Details = syncer.details
+		if updated.Changed || updated.Swept {
+			_ = persistProgress(ctx, &record, updated)
+		}
 
 		return updated, workErr
 	}, syncStepOptions()...)

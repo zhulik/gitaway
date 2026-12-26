@@ -44,10 +44,9 @@ func (DismissReadNotifications) Handle(ctx context.Context) error {
 func readThreads(ctx context.Context, gh *github.Client) ([]github.Notification, error) {
 	var read []github.Notification
 
-	for page := 1; ; page++ {
-		items, hasNext, err := gh.InboxPage(ctx, page)
+	for items, err := range gh.InboxPages(ctx) {
 		if err != nil {
-			return nil, fmt.Errorf("list github inbox page %d: %w", page, err)
+			return nil, fmt.Errorf("list github inbox: %w", err)
 		}
 
 		for _, item := range items {
@@ -55,11 +54,9 @@ func readThreads(ctx context.Context, gh *github.Client) ([]github.Notification,
 				read = append(read, item)
 			}
 		}
-
-		if !hasNext {
-			return read, nil
-		}
 	}
+
+	return read, nil
 }
 
 // MarkReadThreadsDone writes to GitHub directly, because read threads have no

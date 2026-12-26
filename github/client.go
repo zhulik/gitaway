@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"iter"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -231,6 +232,39 @@ func (c *Client) InboxPage(ctx context.Context, page int) ([]Notification, bool,
 	}
 
 	return out, resp.NextPage != 0, nil
+}
+
+// NotificationPages yields unread GitHub notification pages in order until
+// there are no more pages, a page is empty, or the caller breaks.
+func (c *Client) NotificationPages(ctx context.Context) iter.Seq2[[]Notification, error] {
+	return iterPages(ctx, c.NotificationsPage)
+}
+
+// InboxPages yields GitHub inbox pages, including read threads not marked
+// done, in order until there are no more pages, a page is empty, or the caller
+// breaks.
+func (c *Client) InboxPages(ctx context.Context) iter.Seq2[[]Notification, error] {
+	return iterPages(ctx, c.InboxPage)
+}
+
+func iterPages(
+	ctx context.Context,
+	fetch func(context.Context, int) ([]Notification, bool, error),
+) iter.Seq2[[]Notification, error] {
+	return func(yield func([]Notification, error) bool) {
+		for page := 1; ; page++ {
+			items, hasNext, err := fetch(ctx, page)
+			if err != nil {
+				yield(nil, err)
+
+				return
+			}
+
+			if len(items) == 0 || !yield(items, nil) || !hasNext {
+				return
+			}
+		}
+	}
 }
 
 // NotificationsHead returns the newest unread thread and GitHub's unread count

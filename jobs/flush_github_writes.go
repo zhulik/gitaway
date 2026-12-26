@@ -106,6 +106,27 @@ func (f *flusher) next(ctx context.Context) (bool, error) {
 	return true, nil
 }
 
+// MarkDismissedDone marks a dismissed notification done on GitHub and deletes
+// its local row only if github_updated_at still matches, so concurrent activity
+// is never wiped out.
+func MarkDismissedDone(ctx context.Context, gh *github.Client, notification models.Notification) error {
+	err := gh.MarkThreadDone(ctx, notification.ID)
+	if err != nil {
+		return fmt.Errorf("mark thread %s done: %w", notification.ID, err)
+	}
+
+	_, err = model.Query[models.Notification]().
+		Scope(models.Dismissed).
+		WhereEq("id", notification.ID).
+		WhereEq("github_updated_at", notification.GitHubUpdatedAt).
+		Delete(ctx)
+	if err != nil {
+		return fmt.Errorf("delete dismissed notification %s: %w", notification.ID, err)
+	}
+
+	return nil
+}
+
 func (f *flusher) pushDone(ctx context.Context, notification models.Notification) error {
 	// New activity un-dismisses the row while the request is in flight...
 	pending := model.Query[models.Notification]().
@@ -113,18 +134,13 @@ func (f *flusher) pushDone(ctx context.Context, notification models.Notification
 		WhereEq("id", notification.ID).
 		WhereEq("github_updated_at", notification.GitHubUpdatedAt)
 
-	err := f.gh.MarkThreadDone(ctx, notification.ID)
+	err := MarkDismissedDone(ctx, f.gh, notification)
 	if err == nil {
-		_, err = pending.Delete(ctx)
-		if err != nil {
-			return fmt.Errorf("delete dismissed notification %s: %w", notification.ID, err)
-		}
-
 		return nil
 	}
 
 	if github.IsRateLimited(err) || ctx.Err() != nil {
-		return fmt.Errorf("mark thread %s done: %w", notification.ID, err)
+		return err
 	}
 
 	slog.WarnContext(
