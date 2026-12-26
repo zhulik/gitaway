@@ -3,17 +3,52 @@ import { createInertiaApp, socketId } from '@inertiajs/react';
 import { echo as liveTransport } from '@inertiajs/react/echo';
 import { configureEcho, echo } from '@laravel/echo-react';
 
-// Echo throws without a key, so an app without Reverb relies on polling alone.
-const hasReverb = Boolean(import.meta.env.VITE_REVERB_APP_KEY);
+interface ReverbConfig {
+    key: string;
+    host: string;
+    port: number;
+    scheme: string;
+}
 
-if (hasReverb) {
-    configureEcho({ broadcaster: 'reverb', namespace: false });
+function readReverbConfig(): ReverbConfig | null {
+    if (typeof document === 'undefined') {
+        return null;
+    }
+
+    const scriptEl = document.querySelector('script[data-page="app"][type="application/json"]');
+    if (!scriptEl?.textContent) {
+        return null;
+    }
+
+    try {
+        const page = JSON.parse(scriptEl.textContent) as { props?: { reverb?: ReverbConfig | null } };
+        const reverb = page.props?.reverb;
+        return reverb?.key ? reverb : null;
+    } catch {
+        return null;
+    }
+}
+
+// Echo throws without a key, so an app without Reverb relies on polling alone.
+const reverb = readReverbConfig();
+
+if (reverb) {
+    configureEcho({
+        broadcaster: 'reverb',
+        key: reverb.key,
+        wsHost: reverb.host || window.location.hostname,
+        wsPort: reverb.port,
+        wssPort: reverb.port,
+        forceTLS: reverb.scheme === 'https',
+        enabledTransports: ['ws', 'wss'],
+        namespace: false,
+    });
     socketId.resolveUsing(() => echo().socketId());
 }
 
 void createInertiaApp({
     serverHead: true,
-    live: hasReverb ? liveTransport() : undefined,
+    live: reverb ? liveTransport() : undefined,
     progress: {
         color: '#F53003',
     },
