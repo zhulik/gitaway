@@ -123,6 +123,11 @@ func registerMetrics(app *laravel.Registrar) error {
 		return fmt.Errorf("create http metrics middleware: %w", err)
 	}
 
+	_, err = metrics.RegisterUnreadGauge(provider) // PLAN-0007
+	if err != nil {
+		return fmt.Errorf("register unread gauge: %w", err) // PLAN-0007
+	}
+
 	app.Middleware(func(mw *laravel.Middleware) {
 		mw.Global.Append(httpMetrics)
 	})

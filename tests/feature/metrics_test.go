@@ -13,9 +13,13 @@ import (
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 
 	"go.laravel.com/config"
+	"go.laravel.com/model"
 	"go.laravel.com/web"
 
+	"app/database/factories"
 	"app/metrics"
+	"app/models"
+	"app/tests"
 )
 
 func TestMetricsLoadResolvesOTELEnvVars(t *testing.T) {
@@ -206,5 +210,164 @@ func assertIntAttr(t *testing.T, attrs attribute.Set, key string, want int64) {
 	val, ok := attrs.Value(attribute.Key(key))
 	if !ok || val.AsInt64() != want {
 		t.Errorf("attr %q = %v, want %d", key, val, want)
+	}
+}
+
+func TestMetricsSyncNotificationsCounts(t *testing.T) {
+	t.Parallel()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+
+	syncMetrics, err := metrics.NewSync(provider)
+	if err != nil {
+		t.Fatalf("metrics.NewSync: %v", err)
+	}
+
+	ctx := context.Background()
+	syncMetrics.Record(ctx, models.NotificationSyncDetails{
+		Imported:   []string{"1", "2", "3", "4", "5"},
+		Updated:    []string{},
+		Removed:    []string{"6", "7"},
+		Dismissed:  []string{"8", "9", "10"},
+		MarkedDone: []string{"11"},
+	})
+
+	var collected metricdata.ResourceMetrics
+
+	err = reader.Collect(ctx, &collected)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+
+	found := false
+
+	for _, scope := range collected.ScopeMetrics {
+		for _, metricItem := range scope.Metrics {
+			if metricItem.Name != "gitaway.sync.notifications.count" {
+				continue
+			}
+
+			found = true
+			counts := parseSyncMetricCounts(t, metricItem)
+
+			if counts["imported"] != 5 {
+				t.Errorf("imported = %d, want 5", counts["imported"])
+			}
+
+			if _, ok := counts["updated"]; ok {
+				t.Errorf("expected updated outcome to be skipped, got %d", counts["updated"])
+			}
+
+			if counts["removed"] != 2 {
+				t.Errorf("removed = %d, want 2", counts["removed"])
+			}
+
+			if counts["dismissed"] != 3 {
+				t.Errorf("dismissed = %d, want 3", counts["dismissed"])
+			}
+
+			if counts["marked_done"] != 1 {
+				t.Errorf("marked_done = %d, want 1", counts["marked_done"])
+			}
+		}
+	}
+
+	if !found {
+		t.Fatal("missing gitaway.sync.notifications.count metric")
+	}
+}
+
+func parseSyncMetricCounts(t *testing.T, metricItem metricdata.Metrics) map[string]int64 {
+	t.Helper()
+
+	sum, ok := metricItem.Data.(metricdata.Sum[int64])
+	if !ok {
+		t.Fatalf("unexpected data type: %#v", metricItem.Data)
+	}
+
+	counts := make(map[string]int64)
+
+	for _, dataPoint := range sum.DataPoints {
+		val, ok := dataPoint.Attributes.Value(attribute.Key("outcome"))
+		if !ok {
+			t.Fatal("missing outcome attribute")
+		}
+
+		counts[val.AsString()] = dataPoint.Value
+	}
+
+	return counts
+}
+
+//nolint:paralleltest // interacts with test database
+func TestMetricsRegisterUnreadGauge(t *testing.T) {
+	client := tests.New(t)
+	ctx := client.Context()
+
+	reader := sdkmetric.NewManualReader()
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
+
+	_, err := metrics.RegisterUnreadGauge(provider)
+	if err != nil {
+		t.Fatalf("RegisterUnreadGauge: %v", err)
+	}
+
+	// Clean up existing notifications
+	_, _ = model.Query[models.Notification]().Delete(ctx)
+
+	// Create 1 visible (not dismissed, triaged) via factory
+	client.Create(factories.Notification, func(n *models.Notification) {
+		n.ID = "vis-1"
+		n.DismissedAt = nil
+		now := time.Now()
+		n.TriagedAt = &now
+	})
+
+	// Create 1 dismissed (should be ignored by models.Visible)
+	client.Create(factories.Notification, func(n *models.Notification) {
+		n.ID = "dis-1"
+		now := time.Now()
+		n.DismissedAt = &now
+		n.TriagedAt = &now
+	})
+
+	// Create 1 untriaged (should be ignored by models.Visible)
+	client.Create(factories.Notification, func(n *models.Notification) {
+		n.ID = "unt-1"
+		n.DismissedAt = nil
+		n.TriagedAt = nil
+	})
+
+	var collected metricdata.ResourceMetrics
+
+	err = reader.Collect(ctx, &collected)
+	if err != nil {
+		t.Fatalf("Collect: %v", err)
+	}
+
+	found := false
+
+	for _, scope := range collected.ScopeMetrics {
+		for _, metricItem := range scope.Metrics {
+			if metricItem.Name != "gitaway.notifications.unread" {
+				continue
+			}
+
+			found = true
+
+			gauge, ok := metricItem.Data.(metricdata.Gauge[int64])
+			if !ok || len(gauge.DataPoints) != 1 {
+				t.Fatalf("unexpected gauge data: %#v", metricItem.Data)
+			}
+
+			if got := gauge.DataPoints[0].Value; got != 1 {
+				t.Errorf("unread count = %d, want 1", got)
+			}
+		}
+	}
+
+	if !found {
+		t.Fatal("missing gitaway.notifications.unread metric")
 	}
 }

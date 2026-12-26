@@ -6,6 +6,8 @@ import (
 	"log/slog"
 	"time"
 
+	"go.opentelemetry.io/otel" // PLAN-0007
+
 	"go.laravel.com/date"
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -14,6 +16,7 @@ import (
 	"app/actions"
 	"app/github"
 	"app/jobs"
+	"app/metrics" // PLAN-0007
 	"app/models"
 	"app/services"
 )
@@ -180,6 +183,13 @@ func (SyncNotifications) runFinish(run *workflow.Run, state *syncState, original
 		record, err := model.Find[models.NotificationSync](ctx, recordID)
 		if err != nil {
 			return fmt.Errorf("load notification sync %d: %w", recordID, err)
+		}
+
+		syncMetrics, err := metrics.NewSync(otel.GetMeterProvider()) // PLAN-0007
+		if err != nil {
+			slog.WarnContext(ctx, "failed to create sync metrics", "error", err) // PLAN-0007
+		} else {
+			syncMetrics.Record(ctx, current.Details) // PLAN-0007
 		}
 
 		if originalErr != nil {
