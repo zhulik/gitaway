@@ -6,10 +6,11 @@ import (
 	"time"
 
 	"go.laravel.com/model"
+	"go.laravel.com/workflowtest"
 
-	"app/jobs"
 	"app/models"
 	"app/tests"
+	"app/workflows"
 )
 
 func TestSyncNotifications(t *testing.T) {
@@ -162,7 +163,7 @@ func TestSyncNotifications(t *testing.T) {
 		// Error on page 2 during full sweep must not delete anything.
 		gh.failPage = 2
 
-		client.Attempt(jobs.SyncNotifications{Refresh: true}).AssertFailed()
+		workflowtest.Start(client, workflows.SyncNotifications{Refresh: true}).AssertFailed()
 
 		count, err := model.Query[models.Notification]().Count(client.Context())
 		if err != nil || count != 60 {

@@ -3,8 +3,10 @@ package feature_test
 import (
 	"testing"
 
-	"app/jobs"
+	"go.laravel.com/workflowtest"
+
 	"app/tests"
+	"app/workflows"
 )
 
 func TestInboxStillRendersWhenGitHubTokenIsMissing(t *testing.T) {
@@ -23,7 +25,7 @@ func TestSyncFailsWhenGitHubTokenIsMissing(t *testing.T) {
 
 	client := tests.New(t)
 
-	client.Attempt(jobs.SyncNotifications{}).AssertFailed()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertFailed()
 
-	client.From("/").Post("/notifications/sync", nil).AssertServerError()
+	client.From("/").Post("/notifications/sync", nil).AssertRedirect("/")
 }

@@ -9,8 +9,8 @@ Related GitHub writes that are not the sync itself are `FlushGitHubWrites`, whic
 ```mermaid
 flowchart TD
   Trigger[Scheduler every minute or Refresh]
+  StartOnce[workflow.StartOnce notifications.sync]
   History[Create notification_syncs row]
-  Lock[Wait for notifications:sync]
   Skip{Finished within 10s and not Refresh?}
   DiscardSkip[Discard history row]
   Fetch[Head probe, catch-up, or full sweep]
@@ -24,7 +24,7 @@ flowchart TD
   Finish[Mark history succeeded or failed]
   Broadcast[Announce inbox and sync-history changes]
 
-  Trigger --> History --> Lock --> Skip
+  Trigger --> StartOnce --> History --> Skip
   Skip -->|yes| DiscardSkip --> Broadcast
   Skip -->|no| Fetch --> Viewer --> Triage --> Cleanup
   Cleanup -->|yes| RunCleanup --> MarkDone
@@ -36,13 +36,13 @@ flowchart TD
 
 ## Triggers
 
-The scheduler runs `jobs.SyncNotifications` every minute. Refresh (`POST /notifications/sync`) runs `SyncNotifications{Refresh: true}` synchronously and then returns to the previous page.
+The scheduler starts `workflows.SyncNotifications` every minute via `workflow.StartOnce` using key `workflows.NotificationsSyncKey` (`"notifications.sync"`). Refresh (`POST /notifications/sync`) calls `workflow.StartOnce` with `workflows.SyncNotifications{Refresh: true}` and redirects back immediately; live updates (or polling) refresh the UI as the run progresses.
 
-Each run first inserts a `notification_syncs` history row with status `running`, then waits up to 50 seconds for the `notifications:sync` lock. If the lock times out, the history row is marked failed.
+Each run runs as a Laravel durable workflow across cohesive single-try (`workflow.Tries(1)`) steps (`start`, `pull`, `viewer`, `triage`, `cleanup`, `mark_done`, `finish`). Deduplication is handled by `workflow.StartOnce` so only one unfinished run executes at a time without holding a worker waiting on a lock. If a step fails, the `notification_syncs` row is marked failed and the next minute's scheduled tick picks up fresh state. The scheduler also runs `workflow:recover` every 5 minutes and `workflow:prune` daily.
 
 ## Skip
 
-Unless Refresh is set, a run that obtains the lock discards its history row when another sync finished within 10 seconds.
+Unless Refresh is set, a run discards its history row when another sync finished within 10 seconds.
 
 ## Full sweep or incremental catch-up
 

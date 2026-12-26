@@ -24,7 +24,8 @@ const (
 	syncErrorLimit = 200
 )
 
-func startSync(ctx context.Context, full bool) (*models.NotificationSync, error) {
+// StartSync creates a new notification sync record. Exported as part of PLAN-0006.
+func StartSync(ctx context.Context, full bool) (*models.NotificationSync, error) {
 	record := models.NotificationSync{
 		Full:      full,
 		Status:    models.SyncRunning,
@@ -45,7 +46,8 @@ func startSync(ctx context.Context, full bool) (*models.NotificationSync, error)
 	return &record, nil
 }
 
-func recentSyncFinished(ctx context.Context) (bool, error) {
+// RecentSyncFinished reports whether a sync finished recently. Exported as part of PLAN-0006.
+func RecentSyncFinished(ctx context.Context) (bool, error) {
 	last, err := model.Query[models.NotificationSync]().
 		Scope(models.Finished).
 		OrderByDesc("finished_at").
@@ -62,7 +64,8 @@ func recentSyncFinished(ctx context.Context) (bool, error) {
 	return date.Now(ctx).Sub(*last.FinishedAt) < syncSkipWithin, nil
 }
 
-func lastFullSync(ctx context.Context) (models.NotificationSync, error) {
+// LastFullSync loads the last full sync. Exported as part of PLAN-0006.
+func LastFullSync(ctx context.Context) (models.NotificationSync, error) {
 	sync, err := model.Query[models.NotificationSync]().
 		Scope(models.Full).
 		Scope(models.Finished).
@@ -76,7 +79,8 @@ func lastFullSync(ctx context.Context) (models.NotificationSync, error) {
 	return sync, nil
 }
 
-func saveSync(ctx context.Context, record *models.NotificationSync) error {
+// SaveSync saves a notification sync record. Exported as part of PLAN-0006.
+func SaveSync(ctx context.Context, record *models.NotificationSync) error {
 	ctx = context.WithoutCancel(ctx)
 
 	err := model.Save(ctx, record)
@@ -87,7 +91,8 @@ func saveSync(ctx context.Context, record *models.NotificationSync) error {
 	return announceSyncs(ctx)
 }
 
-func finishSync(ctx context.Context, record *models.NotificationSync, status, message string) error {
+// FinishSync finishes a notification sync record. Exported as part of PLAN-0006.
+func FinishSync(ctx context.Context, record *models.NotificationSync, status, message string) error {
 	now := date.Now(ctx)
 	record.Status = status
 
@@ -99,10 +104,11 @@ func finishSync(ctx context.Context, record *models.NotificationSync, status, me
 		record.Error = &message
 	}
 
-	return saveSync(ctx, record)
+	return SaveSync(ctx, record)
 }
 
-func discardSync(ctx context.Context, record *models.NotificationSync) error {
+// DiscardSync discards a notification sync record. Exported as part of PLAN-0006.
+func DiscardSync(ctx context.Context, record *models.NotificationSync) error {
 	ctx = context.WithoutCancel(ctx)
 
 	err := model.Delete(ctx, record)
@@ -122,7 +128,8 @@ func announceSyncs(ctx context.Context) error {
 	return nil
 }
 
-func shortError(err error) string {
+// ShortError formats an error for sync records. Exported as part of PLAN-0006.
+func ShortError(err error) string {
 	if err == nil {
 		return ""
 	}

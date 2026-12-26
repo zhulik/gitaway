@@ -1,20 +1,21 @@
 package feature_test
 
 import (
-	"context"
 	"testing"
 	"time"
 
-	"go.laravel.com/cache"
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/queuetest"
+	"go.laravel.com/workflow"
+	"go.laravel.com/workflowtest"
 
 	"app/database/factories"
 	"app/jobs"
 	"app/models"
 	"app/tests"
+	"app/workflows"
 )
 
 func TestSyncRecordsImportedThreads(t *testing.T) {
@@ -23,7 +24,7 @@ func TestSyncRecordsImportedThreads(t *testing.T) {
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(2, base)})
 
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	sync := latestSync(t, client)
 	if sync.Status != models.SyncSucceeded || !sync.Full {
@@ -56,7 +57,7 @@ func TestEmptyFullSweepIsKept(t *testing.T) {
 	syncNow(t, client, false)
 
 	client.Travel(30 * time.Minute)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	client.AssertDatabaseCount("notification_syncs", 2)
 
@@ -76,7 +77,7 @@ func TestFailedSyncsAreKept(t *testing.T) {
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(60, base), failPage: 1})
 
-	client.Attempt(jobs.SyncNotifications{}).AssertFailed()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertFailed()
 
 	sync := latestSync(t, client)
 	if sync.Status != models.SyncFailed || sync.FinishedAt == nil || sync.Error == nil || *sync.Error == "" {
@@ -84,32 +85,33 @@ func TestFailedSyncsAreKept(t *testing.T) {
 	}
 }
 
-func TestLockTimeoutKeepsAFailedSync(t *testing.T) {
+func TestStartOncePreventsDuplicateSyncs(t *testing.T) {
 	t.Parallel()
 
 	client := tests.New(t)
-	useGitHub(t, client, &fakeGitHub{})
+	queuetest.New(client)
+	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base)})
 
-	lock := cache.Lock("notifications:sync", time.Minute)
-
-	acquired, err := lock.Acquire(client.Context())
-	if err != nil || !acquired {
-		t.Fatalf("could not hold the sync lock: acquired=%v err=%v", acquired, err)
+	started1, err := workflow.StartOnce(client.Context(), workflows.NotificationsSyncKey, workflows.SyncNotifications{})
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	t.Cleanup(func() { _, _ = lock.Release(client.Context()) })
-
-	ctx, cancel := context.WithTimeout(client.Context(), 300*time.Millisecond)
-	defer cancel()
-
-	err = (jobs.SyncNotifications{}).Handle(ctx)
-	if err == nil {
-		t.Fatal("expected the sync to fail while the lock was held")
+	if started1.Outcome != workflow.StartedNew {
+		t.Fatalf("outcome = %v, want StartedNew", started1.Outcome)
 	}
 
-	sync := latestSync(t, client)
-	if sync.Status != models.SyncFailed || sync.Error == nil {
-		t.Fatalf("sync = %+v, want a failed lock timeout", sync)
+	started2, err := workflow.StartOnce(client.Context(), workflows.NotificationsSyncKey, workflows.SyncNotifications{})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if started2.Outcome != workflow.StartedExisting {
+		t.Fatalf("outcome = %v, want StartedExisting", started2.Outcome)
+	}
+
+	if started2.ID != started1.ID {
+		t.Fatalf("ID = %s, want %s", started2.ID, started1.ID)
 	}
 }
 
@@ -143,8 +145,8 @@ func TestScheduledSyncSkipsWhenTheLastRunJustFinished(t *testing.T) {
 	client := tests.New(t)
 	useGitHub(t, client, &fakeGitHub{threads: makeThreads(1, base)})
 
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	client.AssertDatabaseCount("notification_syncs", 1)
 }
@@ -155,7 +157,7 @@ func TestRefreshIgnoresTheSkipAndAlwaysSweeps(t *testing.T) {
 	client := tests.New(t)
 	gh := &fakeGitHub{threads: makeThreads(1, base)}
 	useGitHub(t, client, gh)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	gh.requests.Store(0)
 	client.From("/").Post("/notifications/sync", nil).AssertRedirect("/")
@@ -179,7 +181,7 @@ func TestFailedFullSweepStillCountsForTheThirtyMinuteClock(t *testing.T) {
 	gh := &fakeGitHub{threads: makeThreads(1, base), failPage: 1}
 	useGitHub(t, client, gh)
 
-	client.Attempt(jobs.SyncNotifications{}).AssertFailed()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertFailed()
 
 	failed := latestSync(t, client)
 	if !failed.Full || failed.Status != models.SyncFailed {
@@ -190,7 +192,7 @@ func TestFailedFullSweepStillCountsForTheThirtyMinuteClock(t *testing.T) {
 
 	client.Travel(11 * time.Second)
 	gh.requests.Store(0)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	sync := latestSync(t, client)
 	if sync.Full {
@@ -202,7 +204,7 @@ func TestFailedFullSweepStillCountsForTheThirtyMinuteClock(t *testing.T) {
 	}
 
 	client.Travel(30 * time.Minute)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	if !latestSync(t, client).Full {
 		t.Fatal("a full sweep did not run after 30 minutes")
@@ -246,7 +248,7 @@ func TestQuietThirtyMinuteFullSyncStillCleansUp(t *testing.T) {
 	gh.threads[0].Merged = true
 
 	client.Travel(30 * time.Minute)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	assertVisible(t, client)
 
@@ -318,7 +320,7 @@ func TestSyncMarksOnlyItsOwnDismissalsDone(t *testing.T) {
 
 	client.PutJSON("/settings", map[string]any{"dismissMergedPullRequests": true})
 	client.Travel(30 * time.Minute)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	sync := latestSync(t, client)
 	for _, id := range sync.Details.V.Dismissed {
@@ -481,21 +483,26 @@ func TestAMissingSubjectURLForcesAFullSweep(t *testing.T) {
 	}
 }
 
-func TestSyncJobDoesNotRetryAndTimesOutAtFiftySeconds(t *testing.T) {
+func TestWorkflowOptions(t *testing.T) {
 	t.Parallel()
 
-	opts := jobs.SyncNotifications{}.JobOptions()
-	if opts.Tries != 1 {
-		t.Fatalf("Tries = %d, want 1", opts.Tries)
+	opts := workflows.SyncNotifications{}.WorkflowOptions()
+	if opts.Queue != "workflows" {
+		t.Fatalf("Queue = %s, want workflows", opts.Queue)
 	}
+}
 
-	if opts.Timeout != 50*time.Second {
-		t.Fatalf("Timeout = %s, want 50s", opts.Timeout)
-	}
+func TestNotificationsSyncRouteStartsWorkflow(t *testing.T) {
+	t.Parallel()
 
-	if opts.UniqueFor != 0 {
-		t.Fatalf("UniqueFor = %s, want uniqueness disabled", opts.UniqueFor)
-	}
+	client := tests.New(t)
+	started := workflowtest.New(client)
+
+	client.From("/syncs").Post("/notifications/sync", nil).AssertRedirect("/syncs")
+
+	started.AssertStarted(func(w workflows.SyncNotifications) bool {
+		return w.Refresh
+	})
 }
 
 func latestSync(t *testing.T, client *laraveltest.Client) models.NotificationSync {

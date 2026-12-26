@@ -23,4 +23,5 @@ var All = []db.Migration{
 	},
 	{Name: "2026_12_22_200000_create_notification_syncs_table", Run: createNotificationSyncsTable},
 	{Name: "2026_12_22_210000_add_draft_to_notifications_table", Run: addDraftToNotificationsTable},
+	{Name: "2026_12_26_203500_create_workflow_tables", Run: createWorkflowTables}, // PLAN-0006
 }

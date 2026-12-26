@@ -4,8 +4,9 @@ import (
 	"testing"
 	"time"
 
-	"app/jobs"
 	"app/tests"
+	"app/workflows"
+	"go.laravel.com/workflowtest"
 )
 
 func readThreads() []fakeThread {
@@ -25,7 +26,7 @@ func TestReadNotificationsAreKeptByDefault(t *testing.T) {
 	gh := &fakeGitHub{threads: readThreads()}
 	useGitHub(t, client, gh)
 
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	if gh.called("DELETE") != 0 {
 		t.Errorf("nothing should be marked done, got %v", gh.calls)
@@ -65,12 +66,12 @@ func TestSyncsMarkThreadsReadLaterDone(t *testing.T) {
 	gh.threads = []fakeThread{{ID: "1", UpdatedAt: base, Read: true}}
 
 	client.Travel(30 * time.Minute)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	gh.threads = []fakeThread{{ID: "2", UpdatedAt: base, Read: true}}
 
 	client.Travel(30 * time.Minute)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	if gh.called("DELETE /notifications/threads/1") != 1 || gh.called("DELETE /notifications/threads/2") != 1 {
 		t.Errorf("both threads should be marked done, got %v", gh.calls)

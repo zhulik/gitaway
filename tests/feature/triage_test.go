@@ -11,6 +11,8 @@ import (
 	"app/jobs"
 	"app/models"
 	"app/tests"
+	"app/workflows"
+	"go.laravel.com/workflowtest"
 )
 
 func TestSyncStoresWhoOpenedTheSubject(t *testing.T) {
@@ -330,7 +332,7 @@ func TestTheFullSyncCatchesALaterMerge(t *testing.T) {
 	gh.threads[0].Merged = true
 
 	client.Travel(30 * time.Minute)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	assertVisible(t, client)
 }
@@ -379,7 +381,7 @@ func TestRefreshMarksReadMergedPullRequestsDone(t *testing.T) {
 	}}
 
 	client.Travel(30 * time.Minute)
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	if gh.called("DELETE /notifications/threads/1") != 1 {
 		t.Error("the read merged pull request was not marked done")

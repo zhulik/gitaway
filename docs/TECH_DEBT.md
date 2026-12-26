@@ -13,7 +13,7 @@ Deliberate shortcuts taken to ship the Gitaway MVP quickly and cleanly.
 
 ## 2. Background Sync Trade-offs
 
-- Notification syncing runs in a scheduled background job (`jobs.SyncNotifications`) every minute, with a full sweep at minute 30 of each hour. The HTTP process, a queue worker, and the scheduler must all be running for the inbox to fill and stay current; opening the page never starts a sync. Reverb is needed for live updates; without it the page falls back to polling every 5 minutes.
+- Notification syncing runs in a scheduled durable workflow (`workflows.SyncNotifications`) started every minute via `workflow.StartOnce`, with a full sweep every 30 minutes. The HTTP process, a queue worker (on the `workflows` and default queues), and the scheduler must all be running for the inbox to fill and stay current; opening the page never starts a sync. Reverb is needed for live updates; without it the page falls back to polling every 5 minutes.
 - `If-Modified-Since` / `304 Not Modified` is deliberately not used because GitHub's `Last-Modified` on `/notifications` tracks the newest thread's activity rather than read/done removals; instead, a 1-request `per_page=1` head probe checks both the newest thread and `Link: rel="last"` total count. When GitHub omits `rel="last"`, the sync falls back to a full sweep.
 - "Done" and ignoring an author hide rows at once and reach GitHub later through `jobs.FlushGitHubWrites`, one write per second. A large batch takes several runs, and rows whose write keeps failing come back after 5 attempts.
 - Ignoring repositories calls GitHub inside the request, one per second, so ignoring many at once keeps that request open.

@@ -72,7 +72,7 @@ func finishedPullRequests(
 			notification.IsDirectRequest()
 	})
 
-	found, err := lookUpSubjects(ctx, gh, candidates)
+	found, err := LookUpSubjects(ctx, gh, candidates)
 	if err != nil {
 		return nil, err
 	}
@@ -80,8 +80,8 @@ func finishedPullRequests(
 	var finished []string
 
 	for _, l := range found {
-		if l.done && dismissesPullRequest(settings, l.notification, l.subject) {
-			finished = append(finished, l.notification.ID)
+		if l.Done && dismissesPullRequest(settings, l.Notification, l.Subject) {
+			finished = append(finished, l.Notification.ID)
 		}
 	}
 

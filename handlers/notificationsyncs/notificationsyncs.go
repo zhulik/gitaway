@@ -9,12 +9,12 @@ import (
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
-	"go.laravel.com/queue"
 	"go.laravel.com/web"
+	"go.laravel.com/workflow"
 
 	"app/events"
-	"app/jobs"
 	"app/models"
+	"app/workflows"
 )
 
 const syncsPerPage = 25
@@ -87,9 +87,10 @@ func Show(r *web.Request) *web.Response {
 	})
 }
 
-// Store runs a refresh sync from GitHub and returns to the previous page.
+// Store starts a refresh sync workflow from GitHub and returns immediately.
+// Refactored as part of PLAN-0006.
 func Store(r *web.Request) *web.Response {
-	err := queue.DispatchSync(r, jobs.SyncNotifications{Refresh: true})
+	_, err := workflow.StartOnce(r, workflows.NotificationsSyncKey, workflows.SyncNotifications{Refresh: true})
 	if err != nil {
 		return web.Fail(err)
 	}

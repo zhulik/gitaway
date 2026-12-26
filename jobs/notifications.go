@@ -5,14 +5,15 @@ import (
 	"app/models"
 )
 
-// syncedColumns are the ones GitHub's list owns. Triage and dismissals own the
-// others, so an upsert must not reset them.
-var syncedColumns = []string{
+// SyncedColumns are the ones GitHub's list owns. Triage and dismissals own the
+// others, so an upsert must not reset them. Exported as part of PLAN-0006.
+var SyncedColumns = []string{
 	"reason", "unread", "subject_title", "subject_type", "subject_url", "html_url",
 	"repository", "repository_url", "owner_avatar_url", "private", "github_updated_at",
 }
 
-func toNotificationModels(items []github.Notification) []models.Notification {
+// ToNotificationModels converts GitHub notifications to notification models. Exported as part of PLAN-0006.
+func ToNotificationModels(items []github.Notification) []models.Notification {
 	out := make([]models.Notification, len(items))
 
 	for index, item := range items {

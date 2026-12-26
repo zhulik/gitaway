@@ -26,6 +26,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/workflows" // PLAN-0006
 )
 
 // Options returns the application configuration Laravel runs with.
@@ -61,6 +62,7 @@ func Options() laravel.Options {
 		Schedule:  commands.Schedule,
 		Listeners: listeners.All,
 		Jobs:      jobs.All,
+		Workflows: workflows.All, // PLAN-0006
 
 		Services: laravel.BuildServices(services.New),
 	}

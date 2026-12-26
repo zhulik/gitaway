@@ -16,6 +16,9 @@ import (
 	"app/jobs"
 	"app/models"
 	"app/tests"
+	"app/workflows"
+
+	"go.laravel.com/workflowtest"
 )
 
 var base = time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
@@ -24,7 +27,7 @@ func syncNow(t *testing.T, client *laraveltest.Client, full bool) {
 	t.Helper()
 
 	client.Travel(11 * time.Second)
-	client.Attempt(jobs.SyncNotifications{Refresh: full}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{Refresh: full}).AssertCompleted()
 }
 
 func assertVisible(t *testing.T, client *laraveltest.Client, want ...string) {

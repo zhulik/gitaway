@@ -12,16 +12,17 @@ import (
 	"app/models"
 )
 
-type cleanupSink interface {
-	dismiss(ctx context.Context, ids []string) error
-	markDone(ctx context.Context, ids []string) error
+// CleanupSink defines methods for cleanup actions. Added as part of PLAN-0006.
+type CleanupSink interface {
+	Dismiss(ctx context.Context, ids []string) error
+	MarkDone(ctx context.Context, ids []string) error
 }
 
 type jobCleanup struct {
 	gh *github.Client
 }
 
-func (jobCleanup) dismiss(ctx context.Context, ids []string) error {
+func (jobCleanup) Dismiss(ctx context.Context, ids []string) error {
 	err := actions.DismissNotifications(ctx, ids)
 	if err != nil {
 		return fmt.Errorf("dismiss notifications: %w", err)
@@ -30,8 +31,8 @@ func (jobCleanup) dismiss(ctx context.Context, ids []string) error {
 	return nil
 }
 
-func (c jobCleanup) markDone(ctx context.Context, ids []string) error {
-	_, err := markReadThreadsDone(ctx, c.gh, ids)
+func (c jobCleanup) MarkDone(ctx context.Context, ids []string) error {
+	_, err := MarkReadThreadsDone(ctx, c.gh, ids)
 	if err != nil {
 		return fmt.Errorf("mark read threads done: %w", err)
 	}
@@ -66,21 +67,8 @@ func DispatchCleanup(ctx context.Context) error {
 	return nil
 }
 
-func (s *syncer) cleanup(ctx context.Context) error {
-	settings, err := models.CurrentSettings(ctx)
-	if err != nil {
-		return fmt.Errorf("load settings: %w", err)
-	}
-
-	err = runCleanup(ctx, s.gh, settings, s)
-	if err != nil {
-		return err
-	}
-
-	return s.persistProgress(ctx)
-}
-
-func runCleanup(ctx context.Context, gh *github.Client, settings models.Settings, sink cleanupSink) error {
+// RunCleanup runs enabled cleanup rules. Added as part of PLAN-0006.
+func RunCleanup(ctx context.Context, gh *github.Client, settings models.Settings, sink CleanupSink) error {
 	if settings.DismissMergedPullRequests || settings.DismissClosedPullRequests {
 		err := cleanupFinishedPullRequests(ctx, gh, settings, sink)
 		if err != nil {
@@ -99,7 +87,7 @@ func cleanupFinishedPullRequests(
 	ctx context.Context,
 	gh *github.Client,
 	settings models.Settings,
-	sink cleanupSink,
+	sink CleanupSink,
 ) error {
 	pullRequests, err := model.Query[models.Notification]().
 		Scope(models.Visible).
@@ -116,9 +104,9 @@ func cleanupFinishedPullRequests(
 		return err
 	}
 
-	err = sink.dismiss(ctx, finished)
+	err = sink.Dismiss(ctx, finished)
 	if err != nil {
-		return err
+		return fmt.Errorf("dismiss finished pull requests: %w", err)
 	}
 
 	if settings.DismissReadNotifications {
@@ -130,15 +118,20 @@ func cleanupFinishedPullRequests(
 		return err
 	}
 
-	finished, err = finishedPullRequests(ctx, gh, settings, toNotificationModels(threads))
+	finished, err = finishedPullRequests(ctx, gh, settings, ToNotificationModels(threads))
 	if err != nil {
 		return err
 	}
 
-	return sink.markDone(ctx, finished)
+	err = sink.MarkDone(ctx, finished)
+	if err != nil {
+		return fmt.Errorf("mark finished pull requests done: %w", err)
+	}
+
+	return nil
 }
 
-func cleanupReadNotifications(ctx context.Context, gh *github.Client, sink cleanupSink) error {
+func cleanupReadNotifications(ctx context.Context, gh *github.Client, sink CleanupSink) error {
 	threads, err := readThreads(ctx, gh)
 	if err != nil {
 		return err
@@ -149,49 +142,9 @@ func cleanupReadNotifications(ctx context.Context, gh *github.Client, sink clean
 		ids[i] = thread.ID
 	}
 
-	return sink.markDone(ctx, ids)
-}
-
-func (s *syncer) dismiss(ctx context.Context, ids []string) error {
-	if len(ids) == 0 {
-		return nil
-	}
-
-	pending, err := model.Query[models.Notification]().
-		WhereIn("id", ids).
-		Scope(models.NotDismissed).
-		Pluck[string](ctx, "id")
+	err = sink.MarkDone(ctx, ids)
 	if err != nil {
-		return fmt.Errorf("list notifications to dismiss: %w", err)
-	}
-
-	dismissed, err := actions.Dismiss(ctx, model.Query[models.Notification]().WhereIn("id", pending))
-	if err != nil {
-		return fmt.Errorf("dismiss notifications: %w", err)
-	}
-
-	if dismissed == 0 {
-		return nil
-	}
-
-	s.dismissed = true
-	s.changed = true
-	s.details.Dismissed = append(s.details.Dismissed, pending...)
-
-	return nil
-}
-
-func (s *syncer) markDone(ctx context.Context, ids []string) error {
-	marked, err := markReadThreadsDone(ctx, s.gh, ids)
-
-	s.details.MarkedDone = append(s.details.MarkedDone, marked...)
-
-	if len(marked) > 0 {
-		s.changed = true
-	}
-
-	if err != nil {
-		return fmt.Errorf("mark read threads done: %w", err)
+		return fmt.Errorf("mark read notifications done: %w", err)
 	}
 
 	return nil

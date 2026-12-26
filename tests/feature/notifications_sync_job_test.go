@@ -6,9 +6,10 @@ import (
 
 	"go.laravel.com/model"
 
-	"app/jobs"
 	"app/models"
 	"app/tests"
+	"app/workflows"
+	"go.laravel.com/workflowtest"
 )
 
 func TestSyncNotificationsJobStoresUnreadThreads(t *testing.T) {
@@ -18,7 +19,7 @@ func TestSyncNotificationsJobStoresUnreadThreads(t *testing.T) {
 	gh := &fakeGitHub{threads: makeThreads(2, time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC))}
 	useGitHub(t, client, gh)
 
-	client.Attempt(jobs.SyncNotifications{}).AssertSucceeded()
+	workflowtest.Start(client, workflows.SyncNotifications{}).AssertCompleted()
 
 	client.AssertDatabaseCount("notification_syncs", 1)
 

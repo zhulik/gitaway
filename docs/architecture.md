@@ -38,7 +38,8 @@ Opening the inbox reads PostgreSQL. It does not start a sync. The HTTP process, 
 | `github/` | GitHub API client for notifications, subjects, merges, marking threads done, and ignoring a repository. |
 | `basicauth/` | Optional HTTP Basic Auth for the app and Reverb. |
 | `oidcauth/` | Optional OIDC authentication (discovery, allowlists, signed cookie, and middleware for web, API, and Reverb). |
-| `jobs/` | `SyncNotifications`, `FlushGitHubWrites`, and the cleanup jobs queued when a settings rule is turned on. |
+| `jobs/` | `FlushGitHubWrites` and the cleanup jobs queued when a settings rule is turned on. |
+| `workflows/` | `SyncNotifications` durable workflow that pulls, triages, cleans up, and marks dismissed threads done. |
 | `events/` | `NotificationsChanged`, `NotificationSyncsChanged`, and `GitHubWritesPending`. Payloads stay empty because the channels are public. |
 | `listeners/` | Queues `FlushGitHubWrites` when `GitHubWritesPending` fires. |
 | `handlers/` | Inbox, sync history, merge, ignore, and settings HTTP handlers. |
@@ -55,7 +56,7 @@ Inbox URLs: `/` is the full inbox. `/repositories/{owner}/{repo}` filters to one
 
 ### Sync
 
-The scheduler runs `jobs.SyncNotifications` every minute. Refresh (`POST /notifications/sync`) runs `SyncNotifications{Refresh: true}` in the request. Details are in [sync.md](sync.md).
+The scheduler starts `workflows.SyncNotifications` every minute via `workflow.StartOnce`. Refresh (`POST /notifications/sync`) starts `workflows.SyncNotifications{Refresh: true}` asynchronously and returns back immediately. Details are in [sync.md](sync.md).
 
 ### Triage
 

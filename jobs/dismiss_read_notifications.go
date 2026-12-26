@@ -62,9 +62,10 @@ func readThreads(ctx context.Context, gh *github.Client) ([]github.Notification,
 	}
 }
 
-// markReadThreadsDone writes to GitHub directly, because read threads have no
+// MarkReadThreadsDone writes to GitHub directly, because read threads have no
 // row to dismiss. Whatever it doesn't get to is found again by the next run.
-func markReadThreadsDone(ctx context.Context, gh *github.Client, ids []string) ([]string, error) {
+// Exported as part of PLAN-0006.
+func MarkReadThreadsDone(ctx context.Context, gh *github.Client, ids []string) ([]string, error) {
 	var marked []string
 
 	for _, id := range ids[:min(len(ids), readWritesPerRun)] {
