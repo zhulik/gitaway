@@ -1,10 +1,13 @@
 package github
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +17,26 @@ import (
 
 // ErrTokenNotSet means the GitHub client has no GITHUB_TOKEN.
 var ErrTokenNotSet = errors.New("github: GITHUB_TOKEN is not set in .env")
+
+// ErrAlreadyMerged means GitHub refused the merge because the pull request
+// is already merged, which is the outcome the user asked for. Was implemented
+// as part of PLAN-0001.
+var ErrAlreadyMerged = errors.New("github: pull request already merged")
+
+// ErrNotMerged means GitHub answered the merge request without merging. Was
+// implemented as part of PLAN-0001.
+var ErrNotMerged = errors.New("github: pull request was not merged")
+
+// ErrNotPullRequestURL means the stored subject URL is not a GitHub pull
+// request API URL.
+var ErrNotPullRequestURL = errors.New("github: not a pull request URL")
+
+// ErrSubjectUnavailable means the subject was deleted or the token may not
+// read it, such as a private repository without the repo scope.
+var ErrSubjectUnavailable = errors.New("github: subject is unavailable")
+
+// ErrNotRepositoryName means a repository full name is not owner/name.
+var ErrNotRepositoryName = errors.New("github: not an owner/name repository")
 
 const (
 	// requestTimeout is how long one GitHub HTTP request may take.
@@ -43,6 +66,44 @@ type User struct {
 	Login     string `json:"login"`
 	AvatarURL string `json:"avatarUrl"`
 	ID        int64  `json:"id"`
+}
+
+// NotificationHead is the newest unread thread and GitHub's unread count when
+// the list response reports it.
+type NotificationHead struct {
+	Newest     *Notification
+	Total      int
+	TotalKnown bool
+}
+
+// Subject is what a thread's pull request, issue, commit or release tells us
+// beyond the notification itself. Author is nil when GitHub knows no account.
+// Draft is whether a pull request is still a draft, and was implemented as
+// part of PLAN-0001.
+type Subject struct {
+	Author *User
+	State  string
+	Merged bool
+	Draft  bool
+}
+
+type mergeRequest struct {
+	Method string `json:"merge_method"`
+}
+
+type subjectUser struct {
+	Login     string `json:"login"`
+	AvatarURL string `json:"avatar_url"`
+	ID        int64  `json:"id"`
+}
+
+type subjectPayload struct {
+	User     *subjectUser `json:"user"`
+	Author   *subjectUser `json:"author"`
+	MergedAt *time.Time   `json:"merged_at"`
+	State    string       `json:"state"`
+	Merged   bool         `json:"merged"`
+	Draft    bool         `json:"draft"`
 }
 
 // Client calls the GitHub API with a personal access token.
@@ -172,14 +233,6 @@ func (c *Client) InboxPage(ctx context.Context, page int) ([]Notification, bool,
 	return out, resp.NextPage != 0, nil
 }
 
-// NotificationHead is the newest unread thread and GitHub's unread count when
-// the list response reports it.
-type NotificationHead struct {
-	Newest     *Notification
-	Total      int
-	TotalKnown bool
-}
-
 // NotificationsHead returns the newest unread thread and GitHub's unread count
 // when the list response reports it.
 func (c *Client) NotificationsHead(ctx context.Context) (NotificationHead, error) {
@@ -217,6 +270,149 @@ func (c *Client) NotificationsHead(ctx context.Context) (NotificationHead, error
 	return head, nil
 }
 
+// MergePullRequest merges the pull request with a merge commit. It requests
+// only the path of subjectURL, so the token is never sent to a host named by
+// a notification. Was implemented as part of PLAN-0001.
+func (c *Client) MergePullRequest(ctx context.Context, subjectURL string) error {
+	err := c.ready()
+	if err != nil {
+		return err
+	}
+
+	path, err := pullRequestPath(subjectURL)
+	if err != nil {
+		return err
+	}
+
+	return c.write(ctx, func() error {
+		req, err := c.api.NewRequest(ctx, http.MethodPut, path+"/merge", mergeRequest{Method: "merge"})
+		if err != nil {
+			return fmt.Errorf("github: merge %s: %w", path, err)
+		}
+
+		// GitHub can answer 2xx with merged false, so status alone is not success...
+		var result gh.PullRequestMergeResult
+
+		_, err = c.api.Do(req, &result)
+		if err != nil {
+			if alreadyMerged(err) {
+				return ErrAlreadyMerged
+			}
+
+			return fmt.Errorf("github: merge %s: %w", path, err)
+		}
+
+		if result.Merged == nil || !*result.Merged {
+			return fmt.Errorf("github: merge %s: %w", path, ErrNotMerged)
+		}
+
+		return nil
+	})
+}
+
+// Subject requests only the path of subjectURL through the configured client,
+// so the token is never sent to a host named by a notification. Reading draft
+// from the pull request payload was implemented as part of PLAN-0001.
+func (c *Client) Subject(ctx context.Context, subjectURL string) (Subject, error) {
+	err := c.ready()
+	if err != nil {
+		return Subject{}, err
+	}
+
+	parsed, err := url.Parse(subjectURL)
+	if err != nil || strings.Trim(parsed.Path, "/") == "" {
+		return Subject{}, fmt.Errorf("%w: %q is not a subject URL", ErrSubjectUnavailable, subjectURL)
+	}
+
+	req, err := c.api.NewRequest(ctx, http.MethodGet, strings.TrimLeft(parsed.EscapedPath(), "/"), nil)
+	if err != nil {
+		return Subject{}, fmt.Errorf("github: fetch subject %s: %w", parsed.Path, err)
+	}
+
+	var payload subjectPayload
+
+	_, err = c.api.Do(req, &payload)
+	if err != nil {
+		if isPermanent(err) {
+			return Subject{}, fmt.Errorf("%w: %s", ErrSubjectUnavailable, parsed.Path)
+		}
+
+		return Subject{}, fmt.Errorf("github: fetch subject %s: %w", parsed.Path, err)
+	}
+
+	subject := Subject{
+		State:  payload.State,
+		Merged: payload.Merged || payload.MergedAt != nil,
+		Draft:  payload.Draft,
+	}
+	if author := cmp.Or(payload.User, payload.Author); author != nil && author.ID != 0 {
+		subject.Author = &User{ID: author.ID, Login: author.Login, AvatarURL: author.AvatarURL}
+	}
+
+	return subject, nil
+}
+
+// ThreadUnread reports whether the thread has activity the user hasn't seen.
+func (c *Client) ThreadUnread(ctx context.Context, id string) (bool, error) {
+	err := c.ready()
+	if err != nil {
+		return false, err
+	}
+
+	thread, _, err := c.api.Activity.GetThread(ctx, id)
+	if err != nil {
+		return false, fmt.Errorf("github: fetch thread %s: %w", id, err)
+	}
+
+	return thread.GetUnread(), nil
+}
+
+// MarkThreadDone removes the thread from the inbox. A thread that is already
+// gone counts as done.
+func (c *Client) MarkThreadDone(ctx context.Context, id string) error {
+	err := c.ready()
+	if err != nil {
+		return err
+	}
+
+	err = c.write(ctx, func() error {
+		_, err = c.api.Activity.MarkThreadDone(ctx, id)
+		if err != nil {
+			return fmt.Errorf("github: mark thread %s done: %w", id, err)
+		}
+
+		return nil
+	})
+	if err != nil && !isNotFound(err) {
+		return fmt.Errorf("github: mark thread %s done: %w", id, err)
+	}
+
+	return nil
+}
+
+// IgnoreRepository stops every notification from the repository, mentions
+// included.
+func (c *Client) IgnoreRepository(ctx context.Context, fullName string) error {
+	owner, repo, err := c.repository(fullName)
+	if err != nil {
+		return err
+	}
+
+	err = c.write(ctx, func() error {
+		_, _, err = c.api.Activity.SetRepositorySubscription(ctx, owner, repo, &gh.Subscription{Ignored: new(true)})
+		if err != nil {
+			return fmt.Errorf("github: ignore %s: %w", fullName, err)
+		}
+
+		return nil
+	})
+	if err != nil {
+		return fmt.Errorf("github: ignore %s: %w", fullName, err)
+	}
+
+	return nil
+}
+
 func (c *Client) ready() error {
 	if c.api != nil {
 		return nil
@@ -227,6 +423,71 @@ func (c *Client) ready() error {
 	}
 
 	return ErrTokenNotSet
+}
+
+func (c *Client) repository(fullName string) (string, string, error) {
+	err := c.ready()
+	if err != nil {
+		return "", "", err
+	}
+
+	owner, repo, ok := strings.Cut(fullName, "/")
+	if !ok || owner == "" || repo == "" {
+		return "", "", fmt.Errorf("%w: %q", ErrNotRepositoryName, fullName)
+	}
+
+	return owner, repo, nil
+}
+
+func (c *Client) write(ctx context.Context, send func() error) error {
+	c.writes.Lock()
+	defer c.writes.Unlock()
+
+	if wait := time.Until(c.nextWrite); wait > 0 {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("github: wait to write: %w", ctx.Err())
+		case <-timer.C:
+		}
+	}
+
+	defer func() { c.nextWrite = time.Now().Add(c.writePause) }()
+
+	return send()
+}
+
+// pullRequestPath returns the API path of a stored subject URL, so the merge
+// request never follows a host named by a notification. Was implemented as
+// part of PLAN-0001.
+func pullRequestPath(subjectURL string) (string, error) {
+	parsed, err := url.Parse(subjectURL)
+	if err != nil {
+		return "", fmt.Errorf("github: %q is not a subject URL: %w", subjectURL, err)
+	}
+
+	parts := strings.Split(strings.Trim(parsed.Path, "/"), "/")
+	if len(parts) != 5 || parts[0] != "repos" || parts[3] != "pulls" {
+		return "", fmt.Errorf("%w: %q", ErrNotPullRequestURL, subjectURL)
+	}
+
+	_, err = strconv.Atoi(parts[4])
+	if err != nil {
+		return "", fmt.Errorf("%w: %q", ErrNotPullRequestURL, subjectURL)
+	}
+
+	return strings.TrimLeft(parsed.EscapedPath(), "/"), nil
+}
+
+func alreadyMerged(err error) bool {
+	response, ok := errors.AsType[*gh.ErrorResponse](err)
+	if !ok {
+		return false
+	}
+
+	return strings.Contains(strings.ToLower(response.Message), "already merged")
 }
 
 func toNotification(item *gh.Notification) Notification {
