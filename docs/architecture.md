@@ -37,6 +37,7 @@ Opening the inbox reads PostgreSQL. It does not start a sync. The HTTP process, 
 | `actions/` | Dismiss, ignore repository, ignore author, merge pull requests, and the cached GitHub viewer. |
 | `github/` | GitHub API client for notifications, subjects, merges, marking threads done, and ignoring a repository. |
 | `basicauth/` | Optional HTTP Basic Auth for the app and Reverb. |
+| `oidcauth/` | Optional OIDC authentication (discovery, allowlists, signed cookie, and middleware for web, API, and Reverb). |
 | `jobs/` | `SyncNotifications`, `FlushGitHubWrites`, and the cleanup jobs queued when a settings rule is turned on. |
 | `events/` | `NotificationsChanged`, `NotificationSyncsChanged`, and `GitHubWritesPending`. Payloads stay empty because the channels are public. |
 | `listeners/` | Queues `FlushGitHubWrites` when `GitHubWritesPending` fires. |
@@ -84,9 +85,14 @@ Merge (`POST /pull-request-merges`) re-checks each open, non-draft pull request 
 
 Inbox pages listen on the public `notifications` channel. Sync history pages listen on the public `syncs` channel. Events carry no notification data. When Reverb is unavailable, pages poll every 5 minutes. The inbox also polls every 5 seconds while rows are waiting for triage.
 
-### Optional Basic Auth
+### Optional Basic Auth and OIDC
 
-There is no login page. One `GITHUB_TOKEN` is shared for every request. `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` must both be set or both be empty. When they are set, the app and Reverb require HTTP Basic Auth. The multi-user gap is recorded in [TECH_DEBT.md](TECH_DEBT.md).
+There is no login page. One `GITHUB_TOKEN` is shared for every request. Basic Auth and OIDC are mutually exclusive; startup fails if both are configured.
+
+- **Basic Auth:** `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` must both be set or both be empty. When set, the app and Reverb require HTTP Basic Auth.
+- **OIDC (e.g. Authelia):** `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, and `OIDC_CLIENT_SECRET` must all be set or all be empty. When set, Gitaway discovers endpoints via `/.well-known/openid-configuration` (unless `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, and `OIDC_USERINFO_URL` are all provided), redirects guests through `go.laravel.com/auth/social`, enforces optional email/group allowlists, issues a signed `gitaway_oidc` cookie (excluded from `EncryptCookies` so API and Reverb middleware can verify it), and exposes a Logout action in the navigation bar. `/up` stays open.
+
+The multi-user gap is recorded in [TECH_DEBT.md](TECH_DEBT.md).
 
 ## See also
 

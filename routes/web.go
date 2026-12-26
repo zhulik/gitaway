@@ -11,6 +11,7 @@ import (
 	"app/handlers/ignoredrepositories"
 	"app/handlers/notifications"
 	"app/handlers/notificationsyncs"
+	"app/handlers/oidcauth"
 	"app/handlers/pullrequestmerges"
 	"app/handlers/settings"
 )
@@ -32,6 +33,11 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	route.Get("/settings", settings.Edit).Name("settings.edit")
 	route.Put("/settings", settings.Update).Name("settings.update")
+
+	route.Get("/auth/oidc/redirect", oidcauth.Redirect).Name("oidc.redirect")
+	route.Get("/auth/oidc/callback", oidcauth.Callback).Name("oidc.callback")
+	route.Post("/auth/oidc/logout", oidcauth.Logout).Name("oidc.logout")
+	route.Get("/auth/oidc/logged-out", oidcauth.LoggedOut).Name("oidc.logged-out")
 
 	route.Fallback(func(*web.Request) *web.Response {
 		return web.Abort(http.StatusNotFound)

@@ -5,7 +5,7 @@ A notification manager for GitHub: mark threads as done, merge pull requests, ig
 ## Documentation
 
 - [Architecture](docs/architecture.md) — layout, runtime processes, and inbox URLs
-- [Development](docs/development.md) — setup, commands, tests, Basic Auth, and `/doit`
+- [Development](docs/development.md) — setup, commands, tests, Basic Auth, OIDC/Authelia, and `/doit`
 - [Notification sync](docs/sync.md) — how Gitaway pulls GitHub notifications into the inbox
 - [Tech debt](docs/TECH_DEBT.md) — known shortcuts
 - [Plans](docs/plans/) — archived plans

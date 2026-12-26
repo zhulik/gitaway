@@ -2,7 +2,7 @@
 
 This page is how to run, test, and change Gitaway. Architecture is in [architecture.md](architecture.md). Sync is in [sync.md](sync.md).
 
-Gitaway is a personal, single-user instance. There is no login page. Keep it on localhost, or set optional HTTP Basic Auth before exposing it. Done, Merge, and Ignore change your real GitHub account.
+Gitaway is a personal, single-user instance. There is no login page. Keep it on localhost, or set optional HTTP Basic Auth or OIDC authentication before exposing it. Done, Merge, and Ignore change your real GitHub account.
 
 ## Prerequisites
 
@@ -92,6 +92,35 @@ PostgreSQL stays outside the image. Point `DATABASE_URL` at that database.
 Set both `BASIC_AUTH_USERNAME` and `BASIC_AUTH_PASSWORD` to require HTTP Basic Auth on the app and on Reverb. Leave both empty to keep the current open localhost behavior. If only one is set, every command refuses to start.
 
 Internet exposure needs HTTPS, and Reverb must be on the same hostname as the app so the browser can send the signed cookie issued after a successful Basic Auth check. App requests still need the Basic Auth header on every request.
+
+## Optional OIDC Auth (Authelia)
+
+OIDC authentication is mutually exclusive with Basic Auth; startup fails if both are configured. When enabled, web routes, `/api/*`, and Reverb require a signed `gitaway_oidc` cookie while `/up` remains open. Guests are redirected directly to the provider, and a `Log out` button appears in the navigation bar.
+
+Required together (all three set, or all three empty):
+
+- `OIDC_ISSUER_URL` — e.g. `https://auth.example.com`
+- `OIDC_CLIENT_ID`
+- `OIDC_CLIENT_SECRET`
+
+Optional:
+
+- `OIDC_REDIRECT_URI` — defaults to `/auth/oidc/callback` on `APP_URL`
+- `OIDC_SCOPES` — comma- or space-separated; defaults to `openid,profile,email` (`groups` is added automatically when `OIDC_ALLOWED_GROUPS` is set)
+- `OIDC_ALLOWED_EMAILS` — comma-separated list of allowed verified email addresses
+- `OIDC_ALLOWED_GROUPS` — comma-separated list of allowed group claims
+- `OIDC_AUTHORIZE_URL`, `OIDC_TOKEN_URL`, `OIDC_USERINFO_URL` — explicit endpoint overrides; when all three are set, startup skips `/.well-known/openid-configuration` discovery
+
+Example Authelia configuration:
+
+```ini
+OIDC_ISSUER_URL=https://auth.example.com
+OIDC_CLIENT_ID=gitaway
+OIDC_CLIENT_SECRET=your-secret
+OIDC_ALLOWED_GROUPS=gitaway-users
+```
+
+Register `https://<your-gitaway-host>/auth/oidc/callback` as the redirect URI in Authelia's `identity_providers.oidc.clients` configuration.
 
 ## Changing the project
 

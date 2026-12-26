@@ -8,7 +8,8 @@ const LINKS = [
 ];
 
 export default function AppLayout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
-    const { url, flash } = usePage();
+    const { url, flash, props } = usePage<{ oidcEnabled?: boolean }>();
+    const oidcEnabled = props.oidcEnabled;
     const [offline, setOffline] = useState(false);
     const path = url.split('?')[0];
 
@@ -39,6 +40,15 @@ export default function AppLayout({ children, wide = false }: { children: ReactN
                             {link.label}
                         </Link>
                     ))}
+                    {oidcEnabled && (
+                        <button
+                            type="button"
+                            onClick={() => router.post('/auth/oidc/logout')}
+                            className="ml-auto font-medium text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white"
+                        >
+                            Log out
+                        </button>
+                    )}
                 </nav>
 
                 {typeof error === 'string' && (
