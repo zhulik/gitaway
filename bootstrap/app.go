@@ -71,7 +71,10 @@ func Options() laravel.Options {
 	}
 }
 
-const metricsFlushEvery = 24 * time.Hour
+const (
+	metricsFlushEvery       = 24 * time.Hour
+	unreadGaugeRefreshEvery = time.Minute
+)
 
 func register(app *laravel.Registrar) error {
 	registerTrustedProxies(app)
@@ -123,7 +126,7 @@ func registerMetrics(app *laravel.Registrar) error {
 		return fmt.Errorf("create http metrics middleware: %w", err)
 	}
 
-	_, err = metrics.RegisterUnreadGauge(provider) // PLAN-0007
+	unreadGauge, err := metrics.RegisterUnreadGauge(provider) // PLAN-0007
 	if err != nil {
 		return fmt.Errorf("register unread gauge: %w", err) // PLAN-0007
 	}
@@ -132,14 +135,22 @@ func registerMetrics(app *laravel.Registrar) error {
 		mw.Global.Append(httpMetrics)
 	})
 
-	app.Ticks(laravel.Tick{
-		Name:          "metrics.flush",
-		Every:         metricsFlushEvery,
-		RunOnShutdown: true,
-		Run: func(ctx context.Context) error {
-			return provider.ForceFlush(ctx)
+	app.Ticks(
+		laravel.Tick{
+			Name:        "metrics.unread_gauge",
+			Every:       unreadGaugeRefreshEvery,
+			Immediately: true,
+			Run:         unreadGauge.Refresh,
 		},
-	})
+		laravel.Tick{
+			Name:          "metrics.flush",
+			Every:         metricsFlushEvery,
+			RunOnShutdown: true,
+			Run: func(ctx context.Context) error {
+				return provider.ForceFlush(ctx)
+			},
+		},
+	)
 
 	return nil
 }

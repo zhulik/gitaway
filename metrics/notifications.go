@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"sync/atomic"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
@@ -15,13 +16,20 @@ import (
 
 const notificationsMeterScope = "gitaway/notifications"
 
-// RegisterUnreadGauge registers the gitaway.notifications.unread observable gauge.
+// UnreadGauge caches the visible unread notification count for the
+// gitaway.notifications.unread OpenTelemetry observable gauge.
 // Implemented as part of PLAN-0007.
-//
-//nolint:ireturn // matches OTEL Registration interface
+type UnreadGauge struct {
+	count atomic.Int64
+	ready atomic.Bool
+}
+
+// RegisterUnreadGauge registers the gitaway.notifications.unread observable gauge
+// backed by an in-memory count updated via Refresh.
+// Implemented as part of PLAN-0007.
 func RegisterUnreadGauge(
 	provider metric.MeterProvider,
-) (metric.Registration, error) {
+) (*UnreadGauge, error) {
 	meter := provider.Meter(notificationsMeterScope)
 
 	gauge, err := meter.Int64ObservableGauge(
@@ -33,15 +41,14 @@ func RegisterUnreadGauge(
 		return nil, fmt.Errorf("create unread gauge: %w", err)
 	}
 
-	reg, regErr := meter.RegisterCallback(func(ctx context.Context, observer metric.Observer) error {
-		count, countErr := model.Query[models.Notification]().Scope(models.Visible).Count(ctx)
-		if countErr != nil {
-			slog.WarnContext(ctx, "failed to count visible notifications for unread gauge metric", "error", countErr)
+	unread := &UnreadGauge{}
 
+	_, regErr := meter.RegisterCallback(func(_ context.Context, observer metric.Observer) error {
+		if !unread.ready.Load() {
 			return nil
 		}
 
-		observer.ObserveInt64(gauge, int64(count))
+		observer.ObserveInt64(gauge, unread.count.Load())
 
 		return nil
 	}, gauge)
@@ -49,7 +56,25 @@ func RegisterUnreadGauge(
 		return nil, fmt.Errorf("register unread gauge callback: %w", regErr)
 	}
 
-	return reg, nil
+	return unread, nil
+}
+
+// Refresh queries the current visible notification count using ctx and updates
+// the cached gauge value. Callers must pass an application-scoped context;
+// OTEL's periodic reader callback runs without one.
+// Implemented as part of PLAN-0007.
+func (g *UnreadGauge) Refresh(ctx context.Context) error {
+	count, err := model.Query[models.Notification]().Scope(models.Visible).Count(ctx)
+	if err != nil {
+		slog.WarnContext(ctx, "failed to count visible notifications for unread gauge metric", "error", err)
+
+		return nil
+	}
+
+	g.count.Store(int64(count))
+	g.ready.Store(true)
+
+	return nil
 }
 
 // Sync records OpenTelemetry metrics for sync notification outcomes.

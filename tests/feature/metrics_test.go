@@ -308,7 +308,7 @@ func TestMetricsRegisterUnreadGauge(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 
-	_, err := metrics.RegisterUnreadGauge(provider)
+	unreadGauge, err := metrics.RegisterUnreadGauge(provider)
 	if err != nil {
 		t.Fatalf("RegisterUnreadGauge: %v", err)
 	}
@@ -339,9 +339,16 @@ func TestMetricsRegisterUnreadGauge(t *testing.T) {
 		n.TriagedAt = nil
 	})
 
+	err = unreadGauge.Refresh(ctx)
+	if err != nil {
+		t.Fatalf("Refresh: %v", err)
+	}
+
 	var collected metricdata.ResourceMetrics
 
-	err = reader.Collect(ctx, &collected)
+	// Collect with context.Background() to match OpenTelemetry's PeriodicReader,
+	// which does not carry the Laravel application context.
+	err = reader.Collect(context.Background(), &collected)
 	if err != nil {
 		t.Fatalf("Collect: %v", err)
 	}
