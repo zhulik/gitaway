@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"go.laravel.com/cache"
 	"go.laravel.com/date"
@@ -18,10 +17,7 @@ import (
 	"app/models"
 )
 
-const (
-	syncSkipWithin = 10 * time.Second
-	syncErrorLimit = 200
-)
+const syncSkipWithin = 10 * time.Second
 
 // StartSync creates a new notification sync record. Exported as part of PLAN-0006.
 func StartSync(ctx context.Context, full bool) (*models.NotificationSync, error) {
@@ -141,12 +137,7 @@ func ShortError(err error) string {
 		return "sync timed out"
 	}
 
-	msg := strings.TrimSpace(err.Error())
-	if utf8.RuneCountInString(msg) <= syncErrorLimit {
-		return msg
-	}
-
-	return string([]rune(msg)[:syncErrorLimit])
+	return strings.TrimSpace(err.Error())
 }
 
 // PruneNotificationSyncs deletes history older than 7 days.
